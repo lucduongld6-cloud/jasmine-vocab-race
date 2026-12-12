@@ -1512,9 +1512,15 @@
             // Backward compatibility if anything calls live-games
             if (sectionId === 'live-games') sectionId = 'leaderboard';
 
-            document.querySelectorAll('.teacher-section').forEach(sec => sec.classList.add('hidden'));
+            document.querySelectorAll('.teacher-section').forEach(sec => {
+                sec.classList.add('hidden');
+                sec.style.display = 'none';
+            });
             const target = document.getElementById(`sec-${sectionId}`);
-            if (target) target.classList.remove('hidden');
+            if (target) {
+                target.classList.remove('hidden');
+                target.style.display = 'block';
+            }
 
             document.querySelectorAll('.nav-item').forEach(btn => {
                 if (btn.dataset.nav === sectionId) {
@@ -1538,8 +1544,8 @@
                 if (!wizardSelectedUnit) goToSetupStep(1);
             }
             if (sectionId === 'leaderboard') {
-                updateLiveGameConsoleUI();
-                renderLeaderboard();
+                try { updateLiveGameConsoleUI(); } catch (e) { console.error(e); }
+                try { renderLeaderboard(); } catch (e) { console.error(e); }
             }
             if (sectionId === 'results') renderResultsSection();
         }
@@ -2549,44 +2555,28 @@
 
         function renderQRCode(targetUrl) {
             const qrBox = document.getElementById('qrcode-container');
+            if (!qrBox) return;
             qrBox.innerHTML = '';
-            new QRCode(qrBox, {
-                text: targetUrl,
-                width: 170,
-                height: 170,
-                colorDark: '#172554',
-                colorLight: '#ffffff',
-                correctLevel: QRCode.CorrectLevel.L
-            });
-        }
-
-        async function generateUltraShortLink() {
-            const urlInput = document.getElementById('live-share-url');
-            const currentUrl = urlInput.value;
-            if (!currentUrl.startsWith('http')) {
-                showToast('Deploy to GitHub Pages (https://) to use external link shortener. Local hash link is already minimized!', 'warning');
-                return;
-            }
-            const btn = document.getElementById('btn-shorten-url');
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Shortening...';
             try {
-                const res = await fetch(`https://is.gd/create.php?format=json&url=${encodeURIComponent(currentUrl)}`);
-                const data = await res.json();
-                if (data.shorturl) {
-                    urlInput.value = data.shorturl;
-                    urlInput.dataset.shortened = 'true';
-                    renderQRCode(data.shorturl);
-                    copyShareUrl();
-                    showToast(`Ultra-short link ready & copied: ${data.shorturl}`, 'success');
+                if (typeof QRCode !== 'undefined') {
+                    new QRCode(qrBox, {
+                        text: targetUrl,
+                        width: 170,
+                        height: 170,
+                        colorDark: '#172554',
+                        colorLight: '#ffffff',
+                        correctLevel: QRCode.CorrectLevel.L
+                    });
                 } else {
-                    throw new Error(data.errormessage || 'Shortener unavailable');
+                    throw new Error('QRCode library not loaded');
                 }
             } catch (err) {
-                showToast('Could not reach shortener service. Using compact #ROOM link.', 'info');
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Ultra-Short Link';
+                // Fallback QR image generator if CDN script is blocked
+                const img = document.createElement('img');
+                img.src = `https://api.qrserver.com/v1/create-qr-code/?size=170x170&data=${encodeURIComponent(targetUrl)}`;
+                img.alt = 'Join QR Code';
+                img.className = 'w-[170px] h-[170px] rounded-xl';
+                qrBox.appendChild(img);
             }
         }
 
