@@ -112,6 +112,17 @@
         .flip-card-back {
             transform: rotateY(180deg);
         }
+        /* Blooket-Style Animated Rank Row Movement */
+        .racer-row {
+            transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease, box-shadow 0.3s ease;
+        }
+        @keyframes rankUpFlash {
+            0% { background-color: rgba(251, 191, 36, 0.35); transform: scale(1.015); }
+            100% { background-color: rgba(255, 255, 255, 0.1); transform: scale(1); }
+        }
+        .rank-changed {
+            animation: rankUpFlash 0.7s ease-out;
+        }
         /* Podium Glows */
         .rank-1-glow {
             box-shadow: 0 0 25px rgba(251, 191, 36, 0.55);
@@ -197,52 +208,24 @@
                         <h1 class="font-display font-bold text-xl leading-tight tracking-wide text-white">JASMINE<br><span class="text-gold">VOCAB RACE</span></h1>
                     </div>
                 </div>
-                <button onclick="startGuidedRaceSetup()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-pink to-purple hover:from-pink/90 hover:to-purple/90 text-white font-display font-bold text-base tracking-wide shadow-lg btn-game flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-rocket"></i> START NEW RACE
+                <button onclick="startGuidedRaceSetup()" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-pink to-purple hover:from-pink/90 hover:to-purple/90 text-white font-display font-bold text-base tracking-wide shadow-lg btn-game flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-tower-broadcast"></i> HOST GAME
                 </button>
             </div>
 
-            <!-- Navigation Links -->
-            <nav class="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+            <!-- Streamlined Navigation Links -->
+            <nav class="flex-1 overflow-y-auto py-4 px-3 space-y-1.5">
                 <button onclick="navigateTeacher('dashboard')" data-nav="dashboard" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-white bg-white/15">
                     <i class="fa-solid fa-gauge-high w-5 text-gold"></i> Dashboard
                 </button>
-                <button onclick="navigateTeacher('question-bank')" data-nav="question-bank" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-300 hover:bg-white/10 hover:text-white">
-                    <i class="fa-solid fa-database w-5 text-electric"></i> Question Bank
-                </button>
-                <button onclick="navigateTeacher('create-questions')" data-nav="create-questions" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-300 hover:bg-white/10 hover:text-white">
-                    <i class="fa-solid fa-circle-plus w-5 text-emerald-400"></i> Create Questions
-                </button>
-                <button onclick="navigateTeacher('import-csv')" data-nav="import-csv" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-300 hover:bg-white/10 hover:text-white">
-                    <i class="fa-solid fa-file-csv w-5 text-pink"></i> Import CSV
-                </button>
                 <button onclick="navigateTeacher('library')" data-nav="library" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-300 hover:bg-white/10 hover:text-white">
-                    <i class="fa-solid fa-book-open w-5 text-amber-400"></i> Library (Units)
-                </button>
-                <button onclick="navigateTeacher('game-setup')" data-nav="game-setup" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-300 hover:bg-white/10 hover:text-white">
-                    <i class="fa-solid fa-sliders w-5 text-purple-300"></i> Game Setup
-                </button>
-                <button onclick="navigateTeacher('live-games')" data-nav="live-games" class="nav-item w-full flex items-center justify-between px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-300 hover:bg-white/10 hover:text-white">
-                    <span class="flex items-center gap-3"><i class="fa-solid fa-tower-broadcast w-5 text-rose-400"></i> Live Games</span>
-                    <span id="live-badge" class="hidden px-2 py-0.5 text-xs font-bold rounded-full bg-rose-500 text-white animate-pulse">LIVE</span>
-                </button>
-                <button onclick="navigateTeacher('leaderboard')" data-nav="leaderboard" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-300 hover:bg-white/10 hover:text-white">
-                    <i class="fa-solid fa-ranking-star w-5 text-gold"></i> Leaderboard
-                </button>
-                <button onclick="navigateTeacher('results')" data-nav="results" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-300 hover:bg-white/10 hover:text-white">
-                    <i class="fa-solid fa-chart-column w-5 text-cyan-400"></i> Results
-                </button>
-                <button onclick="navigateTeacher('settings')" data-nav="settings" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-300 hover:bg-white/10 hover:text-white">
-                    <i class="fa-solid fa-gear w-5 text-slate-400"></i> Settings & Guide
+                    <i class="fa-solid fa-folder-open w-5 text-amber-400"></i> Library (Decks)
                 </button>
             </nav>
 
-            <!-- Student View Preview Switcher -->
-            <div class="p-4 border-t border-white/10 bg-slate-950/30">
-                <button onclick="openStudentSimulator()" class="w-full py-2.5 px-3 rounded-xl bg-electric/20 hover:bg-electric/30 border border-electric/40 text-blue-200 text-xs font-bold flex items-center justify-center gap-2 transition">
-                    <i class="fa-solid fa-mobile-screen-button"></i> Open Student Join View
-                </button>
-                <p class="text-[11px] text-slate-400 text-center mt-2">Teacher Mode • Local & Multi-Tab Sync</p>
+            <!-- Compact Footer -->
+            <div class="p-4 border-t border-white/10 bg-slate-950/30 text-center">
+                <p class="text-[11px] text-slate-400">Jasmine Vocab Race • Multi-Grade Arena</p>
             </div>
         </aside>
 
@@ -258,11 +241,11 @@
                         <p class="text-slate-500 text-sm mt-1">Manage multi-grade vocabulary sets (Grades 6–12) and host live classroom competitions.</p>
                     </div>
                     <div class="flex flex-wrap gap-3">
-                        <button onclick="navigateTeacher('import-csv')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm flex items-center gap-2 transition">
-                            <i class="fa-solid fa-file-import text-pink"></i> Import CSV
+                        <button onclick="navigateTeacher('library')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm flex items-center gap-2 transition">
+                            <i class="fa-solid fa-folder-open text-amber-500"></i> View Decks
                         </button>
                         <button onclick="startGuidedRaceSetup()" class="px-5 py-2.5 rounded-xl bg-electric hover:bg-electric/90 text-white font-bold text-sm btn-game flex items-center gap-2">
-                            <i class="fa-solid fa-play"></i> Select Unit & Play
+                            <i class="fa-solid fa-tower-broadcast"></i> Host Game
                         </button>
                     </div>
                 </div>
@@ -382,17 +365,17 @@
                 </div>
             </section>
 
-            <!-- SECTION 6: GAME SETUP & CONFIGURATION (3-STEP LINEAR WIZARD) -->
+            <!-- SECTION 6: HOST GAME SETUP (3-STEP LINEAR WIZARD) -->
             <section id="sec-game-setup" class="teacher-section hidden space-y-6 max-w-5xl mx-auto">
                 <!-- Wizard Step Indicator Header -->
                 <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/70 space-y-5">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                            <h2 class="text-2xl font-bold text-navy">New Vocabulary Race Setup</h2>
-                            <p class="text-sm text-slate-500">Follow 3 quick steps: Pick Unit → Pick Grade Codes (CS1–PT3) → Configure & Launch.</p>
+                            <h2 class="text-2xl font-bold text-navy">Host New Vocabulary Race</h2>
+                            <p class="text-sm text-slate-500">Step 1: Select Deck → Step 2: Select Grade Codes (CS1–PT3) → Step 3: Configure & Launch.</p>
                         </div>
                         <button id="btn-launch-race-top" onclick="publishGameSession()" class="hidden px-7 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-display font-bold text-base btn-game flex items-center gap-2 shadow-lg">
-                            <i class="fa-solid fa-rocket"></i> LAUNCH RACE
+                            <i class="fa-solid fa-rocket"></i> LAUNCH GAME
                         </button>
                     </div>
 
@@ -400,11 +383,11 @@
                     <div class="grid grid-cols-3 gap-2 sm:gap-4 pt-2">
                         <button type="button" onclick="goToSetupStep(1)" id="step-tab-1" class="p-3 rounded-2xl border-2 border-purple bg-purple/10 text-left transition">
                             <span class="text-[11px] font-extrabold uppercase text-purple block">Step 1</span>
-                            <span class="font-bold text-sm text-navy">1. Select Unit</span>
+                            <span class="font-bold text-sm text-navy">1. Select Deck</span>
                         </button>
                         <button type="button" onclick="goToSetupStep(2)" id="step-tab-2" class="p-3 rounded-2xl border-2 border-slate-200 bg-slate-50 text-left transition">
                             <span class="text-[11px] font-extrabold uppercase text-slate-400 block">Step 2</span>
-                            <span class="font-bold text-sm text-slate-600">2. Select CS1–PT3</span>
+                            <span class="font-bold text-sm text-slate-600">2. Select Codes</span>
                         </button>
                         <button type="button" onclick="goToSetupStep(3)" id="step-tab-3" class="p-3 rounded-2xl border-2 border-slate-200 bg-slate-50 text-left transition">
                             <span class="text-[11px] font-extrabold uppercase text-slate-400 block">Step 3</span>
@@ -413,26 +396,26 @@
                     </div>
                 </div>
 
-                <!-- STEP 1: CHOOSE UNIT -->
+                <!-- STEP 1: CHOOSE SAVED DECK -->
                 <div id="setup-wizard-step-1" class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-200/70 space-y-5 animate-pop">
                     <div class="flex items-center justify-between">
                         <div>
-                            <h3 class="text-xl font-bold text-navy">Step 1: Which Unit do you want to play?</h3>
-                            <p class="text-xs text-slate-500 mt-1">Click a Unit below to see its available Grade Question Codes (CS1 – PT3).</p>
+                            <h3 class="text-xl font-bold text-navy">Step 1: Select a Saved Deck</h3>
+                            <p class="text-xs text-slate-500 mt-1">Click a Deck below (e.g., Unit 4) to choose which Grade Codes will play.</p>
                         </div>
                     </div>
                     <div id="wizard-unit-cards" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                        <!-- Unit Cards injected dynamically -->
+                        <!-- Deck Cards injected dynamically -->
                     </div>
                 </div>
 
-                <!-- STEP 2: CHOOSE GRADE QUESTION CODES (CS1..CS4, PT1..PT3) IN THAT UNIT -->
+                <!-- STEP 2: CHOOSE GRADE QUESTION CODES (CS1..CS4, PT1..PT3) IN THAT DECK -->
                 <div id="setup-wizard-step-2" class="hidden bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-200/70 space-y-5 animate-pop">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                         <div>
-                            <span id="wizard-chosen-unit-badge" class="px-3 py-1 rounded-full bg-purple/10 text-purple text-xs font-bold uppercase">Unit 1</span>
+                            <span id="wizard-chosen-unit-badge" class="px-3 py-1 rounded-full bg-purple/10 text-purple text-xs font-bold uppercase">Unit 4</span>
                             <h3 class="text-xl font-bold text-navy mt-1">Step 2: Select Grade Codes to Include</h3>
-                            <p class="text-xs text-slate-500">Tick the classes/grades joining this race. Each student only gets questions for their own code.</p>
+                            <p class="text-xs text-slate-500">Tick the codes joining this race. Each student only receives questions matching their code.</p>
                         </div>
                         <div class="flex flex-wrap gap-2">
                             <button type="button" onclick="quickSelectGradeGroup('CS')" class="px-3 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-800 text-xs font-bold transition">All CS (6–9)</button>
@@ -442,12 +425,12 @@
                     </div>
 
                     <div id="wizard-code-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        <!-- CS1..PT3 Checkboxes for the selected Unit injected here -->
+                        <!-- CS1..PT3 Checkboxes for the selected Deck injected here -->
                     </div>
 
                     <div class="pt-4 flex items-center justify-between border-t border-slate-100">
                         <button type="button" onclick="goToSetupStep(1)" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">
-                            <i class="fa-solid fa-arrow-left mr-1"></i> Back to Units
+                            <i class="fa-solid fa-arrow-left mr-1"></i> Back to Decks
                         </button>
                         <button type="button" onclick="goToSetupStep(3)" id="btn-wizard-to-step-3" class="px-6 py-3 rounded-2xl bg-purple text-white font-bold text-sm btn-game">
                             Next: Game Settings <i class="fa-solid fa-arrow-right ml-1"></i>
@@ -582,7 +565,7 @@
                             <p id="setup-codes-preview" class="text-xs sm:text-sm text-blue-200 font-semibold"></p>
                         </div>
                         <button type="button" onclick="publishGameSession()" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 text-navy font-display font-bold text-lg btn-game flex items-center justify-center gap-2 shadow-lg">
-                            <i class="fa-solid fa-rocket"></i> LAUNCH RACE NOW
+                            <i class="fa-solid fa-rocket"></i> LAUNCH GAME
                         </button>
                     </div>
                 </div>
@@ -779,149 +762,121 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
                         <span id="library-selected-counter" class="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 text-slate-600">0 sets selected</span>
-                        <button id="btn-play-selected-sets" onclick="playSelectedLibrarySets()" disabled class="px-6 py-3 rounded-2xl bg-gradient-to-r from-pink to-purple text-white font-display font-bold text-sm btn-game flex items-center gap-2">
-                            <i class="fa-solid fa-play"></i> PLAY SELECTED SETS
+            <!-- SECTION 5: LIBRARY (DECKS -> GRADE SUB-FOLDERS CS1..PT3) -->
+            <section id="sec-library" class="teacher-section hidden space-y-6">
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 id="library-heading" class="text-2xl font-bold text-navy flex items-center gap-2">
+                            <i class="fa-solid fa-folder-open text-amber-500"></i> Saved Decks Library
+                        </h2>
+                        <p id="library-subheading" class="text-sm text-slate-500">Click any Deck (e.g., Unit 4) to inspect its grade folders (CS1–PT3) and verify question counts.</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="btn-library-back-decks" onclick="showAllLibraryDecks()" class="hidden px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-2">
+                            <i class="fa-solid fa-arrow-left"></i> Back to All Decks
+                        </button>
+                        <button onclick="navigateTeacher('create-questions')" class="px-4 py-2.5 rounded-xl bg-purple text-white font-bold text-xs btn-game flex items-center gap-2">
+                            <i class="fa-solid fa-plus"></i> Add Questions
                         </button>
                     </div>
                 </div>
 
-                <!-- Unit Tabs Navigation -->
-                <div id="library-unit-tabs" class="flex flex-wrap gap-2">
-                    <!-- Unit buttons generated via JS -->
+                <!-- View 1: All Saved Decks Grid -->
+                <div id="library-decks-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Deck folders injected via JS -->
                 </div>
 
-                <!-- Sets inside selected Unit -->
-            <div id="library-sets-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <!-- Unit Question Set Cards injected via JS -->
-            </div>
-        </section>
-
-        <!-- SECTION 7: LIVE GAME ROOM, QR CODE & CONTROLS -->
-            <section id="sec-live-games" class="teacher-section hidden space-y-6">
-                <div id="no-active-game-banner" class="bg-white p-10 rounded-3xl shadow-sm border border-slate-200/70 text-center space-y-4">
-                    <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center text-3xl">
-                        <i class="fa-solid fa-flag-checkered"></i>
+                <!-- View 2: Sub-folders (CS1, CS2, CS3, CS4, PT1, PT2, PT3) inside Selected Deck -->
+                <div id="library-subfolders-view" class="hidden space-y-5">
+                    <div id="library-subfolders-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <!-- Grade code sub-folders injected via JS -->
                     </div>
-                    <h3 class="text-xl font-bold text-navy">No Live Race Active Right Now</h3>
-                    <p class="text-sm text-slate-500 max-w-md mx-auto">Configure your question sets and click Publish Game to generate a student QR code and start a live session.</p>
-                    <button onclick="navigateTeacher('game-setup')" class="px-6 py-3 rounded-2xl bg-purple text-white font-bold text-sm btn-game">
-                        Go to Game Setup
-                    </button>
-                </div>
-
-                <div id="active-game-console" class="hidden space-y-6">
-                    <!-- Top Live Control Banner -->
-                    <div class="bg-navy text-white p-6 rounded-3xl shadow-xl flex flex-col lg:flex-row items-center justify-between gap-6">
-                        <div class="space-y-1 text-center lg:text-left">
-                            <div class="flex items-center justify-center lg:justify-start gap-2">
-                                <span class="px-3 py-1 rounded-full bg-rose-500 text-white text-xs font-bold animate-pulse">LIVE SESSION</span>
-                                <span id="live-session-id-badge" class="px-3 py-1 rounded-full bg-white/10 text-gold font-mono text-xs font-bold">ROOM: ---</span>
-                            </div>
-                            <h2 id="live-game-title" class="text-2xl sm:text-3xl font-display font-bold mt-1">Jasmine Vocabulary Championship</h2>
-                            <p id="live-active-codes" class="text-xs text-blue-200">Active Grade Codes: CS1, CS2, PT1</p>
+                    <div id="library-folder-questions-preview" class="hidden bg-white rounded-3xl shadow-sm border border-slate-200/70 overflow-hidden">
+                        <div class="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                            <h3 id="library-folder-preview-title" class="font-bold text-navy text-sm">Questions in Folder</h3>
+                            <button onclick="document.getElementById('library-folder-questions-preview').classList.add('hidden')" class="text-xs font-bold text-slate-500 hover:text-slate-800">Close Preview</button>
                         </div>
-
-                        <!-- Big Countdown Clock -->
-                        <div class="bg-slate-950/60 border border-white/15 px-8 py-4 rounded-3xl text-center">
-                            <p class="text-[11px] uppercase tracking-widest text-slate-400 font-bold">Time Remaining</p>
-                            <div id="teacher-live-timer" class="text-4xl sm:text-5xl font-display font-bold text-gold tracking-wider">05:00</div>
-                        </div>
-
-                        <!-- Action Controls -->
-                        <div class="flex flex-wrap justify-center gap-3">
-                            <button onclick="openProjectorLeaderboard()" class="px-5 py-3 rounded-2xl bg-electric hover:bg-electric/90 text-white font-bold text-sm btn-game flex items-center gap-2">
-                                <i class="fa-solid fa-tv"></i> Projector Mode
-                            </button>
-                            <button onclick="simulateBotsJoinAndPlay()" class="px-4 py-3 rounded-2xl bg-purple hover:bg-purple/90 text-white font-bold text-sm btn-game flex items-center gap-2" title="Add demo students to test live leaderboard">
-                                <i class="fa-solid fa-robot"></i> + Demo Racers
-                            </button>
-                            <button onclick="confirmEndGame()" class="px-5 py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm btn-game flex items-center gap-2">
-                                <i class="fa-solid fa-stop"></i> End Race
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- QR Code & Access Link Grid -->
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <!-- QR Card -->
-                        <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/70 flex flex-col items-center text-center space-y-4">
-                            <h3 class="text-lg font-bold text-navy">Student Join QR & Short Link</h3>
-                            <div id="qrcode-container" class="p-4 bg-white rounded-2xl border-2 border-slate-200 shadow-inner flex items-center justify-center"></div>
-                            <div class="w-full space-y-2">
-                                <div class="flex items-center gap-1.5 bg-slate-100 p-2 rounded-xl border border-slate-200">
-                                    <input type="text" id="live-share-url" readonly class="bg-transparent text-xs font-mono font-bold text-navy w-full focus:outline-none px-1">
-                                    <button onclick="copyShareUrl()" class="px-3 py-1.5 rounded-lg bg-navy text-white text-xs font-bold hover:bg-navy/90 shrink-0">
-                                        Copy
-                                    </button>
-                                </div>
-                                <div class="flex gap-2">
-                                    <button id="btn-shorten-url" onclick="generateUltraShortLink()" class="flex-1 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition flex items-center justify-center gap-1">
-                                        <i class="fa-solid fa-wand-magic-sparkles"></i> Ultra-Short Link
-                                    </button>
-                                    <button onclick="downloadQRCodePNG()" class="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
-                                        <i class="fa-solid fa-download"></i> Save QR
-                                    </button>
-                                </div>
-                                <button onclick="openStudentSimulator()" class="w-full py-2.5 rounded-xl bg-pink text-white text-xs font-bold btn-game">
-                                    <i class="fa-solid fa-arrow-up-right-from-square"></i> Join as Student
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Live Activity & Power Feed -->
-                        <div class="lg:col-span-2 bg-white p-6 rounded-3xl shadow-sm border border-slate-200/70 flex flex-col">
-                            <div class="flex items-center justify-between mb-4">
-                                <h3 class="text-lg font-bold text-navy flex items-center gap-2">
-                                    <i class="fa-solid fa-bolt text-gold"></i> Live Race Feed & Standings
-                                </h3>
-                                <span id="live-player-count" class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">0 Students Connected</span>
-                            </div>
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1">
-                                <!-- Mini Live Standings -->
-                                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200/70 overflow-y-auto max-h-72">
-                                    <h4 class="text-xs font-bold text-slate-400 uppercase mb-3">Top Racers Right Now</h4>
-                                    <div id="live-mini-leaderboard" class="space-y-2">
-                                        <p class="text-xs text-slate-400 italic">Waiting for students to join...</p>
-                                    </div>
-                                </div>
-                                <!-- Power Card Event Log -->
-                                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200/70 overflow-y-auto max-h-72">
-                                    <h4 class="text-xs font-bold text-slate-400 uppercase mb-3">Power Card & Steal Log</h4>
-                                    <div id="live-power-feed" class="space-y-2 text-xs">
-                                        <p class="text-slate-400 italic">Power activations will appear here in real time...</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        <div id="library-folder-preview-body" class="divide-y divide-slate-100 max-h-96 overflow-y-auto text-sm"></div>
                     </div>
                 </div>
             </section>
 
-            <!-- SECTION 8: LEADERBOARD & PROJECTOR VIEW -->
-            <section id="sec-leaderboard" class="teacher-section hidden space-y-6">
-                <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/70 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div>
-                        <h2 class="text-2xl font-bold text-navy">Live Multi-Grade Leaderboard</h2>
-                        <p class="text-sm text-slate-500">All grade levels compete together on one unified scoreboard.</p>
+            <!-- SECTION 8: BLOOKET-STYLE LIVE LEADERBOARD ARENA (QR TOP-LEFT, LIVE RANKINGS LEFT, POWER FEED RIGHT) -->
+            <section id="sec-leaderboard" class="teacher-section hidden space-y-4">
+                <!-- Top Control Strip -->
+                <div class="bg-navy text-white px-5 py-3.5 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <span id="lb-live-pill" class="px-3 py-1 rounded-full bg-rose-500 text-white text-xs font-bold animate-pulse">LIVE</span>
+                        <h2 id="lb-arena-title" class="text-lg sm:text-xl font-display font-bold truncate">JASMINE VOCAB RACE</h2>
+                        <span id="lb-room-badge" class="px-2.5 py-1 rounded-lg bg-white/10 text-gold font-mono text-xs font-bold">ROOM: ----</span>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <select id="lb-filter-view" onchange="renderLeaderboard()" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold">
-                            <option value="ALL">Display: All Players</option>
-                            <option value="TOP3">Display: Top 3 Podium</option>
-                            <option value="TOP10">Display: Top 10</option>
-                        </select>
-                        <button onclick="toggleLeaderboardCodes()" id="btn-toggle-codes" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
-                            <i class="fa-solid fa-eye"></i> Hide Codes
+
+                    <div class="flex items-center gap-3">
+                        <div class="bg-black/40 px-4 py-1.5 rounded-xl border border-white/15 flex items-center gap-2">
+                            <i class="fa-regular fa-clock text-gold"></i>
+                            <span id="teacher-live-timer" class="text-xl sm:text-2xl font-display font-bold text-gold tracking-wider">05:00</span>
+                        </div>
+                        <button onclick="toggleLeaderboardCodes()" id="btn-toggle-codes" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">
+                            <i class="fa-solid fa-eye"></i> Codes
                         </button>
-                        <button onclick="openProjectorLeaderboard()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-navy to-electric text-white text-xs font-bold btn-game flex items-center gap-2">
-                            <i class="fa-solid fa-expand"></i> Full-Screen Projector Mode
+                        <button onclick="openProjectorLeaderboard()" class="px-3.5 py-2 rounded-xl bg-electric hover:bg-electric/90 text-xs font-bold btn-game flex items-center gap-1.5">
+                            <i class="fa-solid fa-expand"></i> Fullscreen
+                        </button>
+                        <button id="btn-end-game-arena" onclick="confirmEndGame()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold btn-game flex items-center gap-1.5">
+                            <i class="fa-solid fa-stop"></i> End Game
                         </button>
                     </div>
                 </div>
 
-                <!-- Embedded Leaderboard Arena -->
-                <div id="embedded-leaderboard-wrapper" class="bg-navy text-white p-6 sm:p-8 rounded-3xl shadow-xl">
-                    <!-- Rendered dynamically -->
+                <!-- Main 2-Column Blooket Arena -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    <!-- LEFT COLUMN (8 cols): Top-Left QR & Join Link + Middle/Bottom-Left Animated Live Standings -->
+                    <div class="lg:col-span-8 space-y-4">
+                        <!-- Top-Left QR & Short Join Link Card -->
+                        <div id="arena-qr-card" class="bg-white p-4 rounded-3xl shadow-sm border border-slate-200/80 flex flex-col sm:flex-row items-center gap-4">
+                            <div id="qrcode-container" class="p-2.5 bg-white rounded-2xl border-2 border-slate-200 shrink-0 flex items-center justify-center"></div>
+                            <div class="flex-1 w-full space-y-2 text-center sm:text-left">
+                                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                                    <span class="px-2.5 py-0.5 rounded-full bg-purple/10 text-purple text-xs font-extrabold uppercase">Scan QR or Open Link</span>
+                                    <span id="live-player-count" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">0 Racers Joined</span>
+                                </div>
+                                <div class="flex items-center gap-1.5 bg-slate-100 p-2 rounded-xl border border-slate-200">
+                                    <input type="text" id="live-share-url" readonly class="bg-transparent text-xs sm:text-sm font-mono font-bold text-navy w-full focus:outline-none px-1">
+                                    <button onclick="copyShareUrl()" class="px-3 py-1.5 rounded-lg bg-navy text-white text-xs font-bold hover:bg-navy/90 shrink-0">Copy</button>
+                                </div>
+                                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                                    <button id="btn-shorten-url" onclick="generateUltraShortLink()" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">
+                                        <i class="fa-solid fa-wand-magic-sparkles"></i> Ultra-Short Link
+                                    </button>
+                                    <button onclick="downloadQRCodePNG()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                                        <i class="fa-solid fa-download"></i> Save QR
+                                    </button>
+                                    <span id="live-active-codes" class="text-[11px] font-bold text-slate-400"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Middle & Bottom-Left Live Moving Leaderboard (Blooket Style) -->
+                        <div id="embedded-leaderboard-wrapper" class="bg-gradient-to-b from-navy to-indigo-950 text-white p-5 sm:p-6 rounded-3xl shadow-xl min-h-[380px]">
+                            <!-- Rendered dynamically with smooth rank movement -->
+                        </div>
+                    </div>
+
+                    <!-- RIGHT COLUMN (4 cols): Live Power Card & Sabotage Activity Feed -->
+                    <div class="lg:col-span-4 bg-white p-5 rounded-3xl shadow-sm border border-slate-200/80 flex flex-col h-[560px]">
+                        <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
+                            <h3 class="font-display font-bold text-lg text-navy flex items-center gap-2">
+                                <i class="fa-solid fa-bolt text-gold"></i> Power Card Feed
+                            </h3>
+                            <span class="text-[11px] font-bold text-slate-400 uppercase">Live Events</span>
+                        </div>
+                        <div id="live-power-feed" class="flex-1 overflow-y-auto space-y-2.5 pr-1 text-xs">
+                            <div class="text-center py-12 text-slate-400 space-y-2">
+                                <i class="fa-solid fa-wand-sparkles text-2xl opacity-50"></i>
+                                <p>Power card draws, steals, deductions & 2X boosts will appear here live!</p>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </section>
 
@@ -1139,7 +1094,8 @@
                             <option value="PT3">PT3</option>
                         </select>
                     </div>
-                    <button type="submit" class="w-full py-4 rounded-2xl bg-gradient-to-r from-pink via-purple to-electric text-white font-display font-bold text-lg tracking-wide btn-game shadow-xl">
+                    <p id="stu-connection-status" class="text-center text-xs font-semibold text-slate-500"></p>
+                    <button type="submit" id="stu-join-submit-btn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-pink via-purple to-electric text-white font-display font-bold text-lg tracking-wide btn-game shadow-xl">
                         JOIN GAME <i class="fa-solid fa-arrow-right ml-1"></i>
                     </button>
                 </form>
@@ -1342,12 +1298,14 @@
         let studentSession = null;
         let studentBaseQuestions = [];
         let studentQuestionPool = [];
+        let lastAskedQuestionId = null;
         let currentStudentQuestion = null;
         let currentQuestionOptions = [];
         let questionTimerInterval = null;
         let questionTimeRemaining = 20;
         let isAnsweringLocked = false;
         let pendingPowerChoice = null;
+        let previousPlayerRanks = {};
 
         // Real-time Cross-Device (PeerJS WebRTC) & Cross-Tab Synchronization
         const syncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('jasmine_vocab_race_sync') : null;
@@ -1417,14 +1375,25 @@
         }
 
         function enterStudentMode(roomCode) {
-            currentRoomCode = roomCode || 'DEMO';
+            currentRoomCode = (roomCode || 'DEMO').toUpperCase();
             // Strictly hide Teacher UI so students cannot access dashboards or edit questions
-            document.getElementById('teacher-app').remove();
-            document.getElementById('projector-overlay').remove();
+            const teacherEl = document.getElementById('teacher-app');
+            if (teacherEl) teacherEl.remove();
+            const projEl = document.getElementById('projector-overlay');
+            if (projEl) projEl.remove();
             document.getElementById('student-app').classList.remove('hidden');
 
-            // Connect to Teacher's device over WebRTC so questions & scores sync live across phones
+            // CRITICAL: Clear stale cached game if it belongs to a DIFFERENT room or an ENDED game!
+            if (activeGame && (activeGame.id !== currentRoomCode || activeGame.status === 'ENDED')) {
+                activeGame = null;
+                localStorage.removeItem('jvr_active_game');
+            }
+
+            const statusEl = document.getElementById('stu-connection-status');
             if (currentRoomCode && currentRoomCode !== 'DEMO') {
+                if (statusEl) {
+                    statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-purple mr-1"></i> Connecting to Room ${currentRoomCode}...`;
+                }
                 connectStudentToTeacherHost(currentRoomCode);
             }
 
@@ -1551,6 +1520,9 @@
         }
 
         function navigateTeacher(sectionId) {
+            // Backward compatibility if anything calls live-games
+            if (sectionId === 'live-games') sectionId = 'leaderboard';
+
             document.querySelectorAll('.teacher-section').forEach(sec => sec.classList.add('hidden'));
             const target = document.getElementById(`sec-${sectionId}`);
             if (target) target.classList.remove('hidden');
@@ -1576,8 +1548,10 @@
                 renderWizardUnitCards();
                 if (!wizardSelectedUnit) goToSetupStep(1);
             }
-            if (sectionId === 'live-games') updateLiveGameConsoleUI();
-            if (sectionId === 'leaderboard') renderLeaderboard();
+            if (sectionId === 'leaderboard') {
+                updateLiveGameConsoleUI();
+                renderLeaderboard();
+            }
             if (sectionId === 'results') renderResultsSection();
         }
 
@@ -1932,80 +1906,128 @@
         }
 
         function renderLibrarySection() {
-            const units = [...new Set(allQuestionSets.map(s => s.unit))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-            if (units.length > 0 && !units.includes(selectedLibraryUnit)) {
-                selectedLibraryUnit = units[0];
-            }
+            showAllLibraryDecks();
+        }
 
-            const tabsEl = document.getElementById('library-unit-tabs');
-            tabsEl.innerHTML = units.map(u => `
-                <button onclick="selectLibraryUnitTab('${escapeHTML(u)}')" class="px-4 py-2.5 rounded-xl font-bold text-xs transition ${u === selectedLibraryUnit ? 'bg-navy text-gold shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}">
-                    ${escapeHTML(u)}
-                </button>
-            `).join('');
+        function showAllLibraryDecks() {
+            document.getElementById('library-heading').innerHTML = `<i class="fa-solid fa-folder-open text-amber-500"></i> Saved Decks Library`;
+            document.getElementById('library-subheading').textContent = 'Click any Deck (e.g., Unit 4) to view its grade sub-folders (CS1–PT3) and verify question counts.';
+            document.getElementById('btn-library-back-decks').classList.add('hidden');
+            document.getElementById('library-subfolders-view').classList.add('hidden');
 
-            const container = document.getElementById('library-sets-container');
-            const setsInUnit = allQuestionSets.filter(s => s.unit === selectedLibraryUnit);
-            if (setsInUnit.length === 0) {
-                container.innerHTML = `<div class="col-span-full bg-white p-8 rounded-3xl text-center text-slate-400">No question sets in ${escapeHTML(selectedLibraryUnit)} yet.</div>`;
+            const decksGrid = document.getElementById('library-decks-grid');
+            decksGrid.classList.remove('hidden');
+
+            // Group all questions by Unit (Deck)
+            const decksMap = new Map();
+            allQuestions.forEach(q => {
+                if (!decksMap.has(q.unit)) decksMap.set(q.unit, []);
+                decksMap.get(q.unit).push(q);
+            });
+            allQuestionSets.forEach(s => {
+                if (!decksMap.has(s.unit)) decksMap.set(s.unit, []);
+            });
+
+            const deckNames = Array.from(decksMap.keys()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            if (deckNames.length === 0) {
+                decksGrid.innerHTML = `<div class="col-span-full bg-white p-10 rounded-3xl text-center text-slate-400">No saved decks yet. Import a CSV or create questions to build your first deck!</div>`;
                 return;
             }
 
-            container.innerHTML = setsInUnit.map(s => {
-                const checked = selectedLibrarySetIds.has(s.id);
+            decksGrid.innerHTML = deckNames.map(deckName => {
+                const qs = decksMap.get(deckName) || [];
+                const codesInDeck = [...new Set(qs.map(q => q.questionCode))].sort();
                 return `
-                    <div class="bg-white p-5 rounded-3xl shadow-sm border-2 transition ${checked ? 'border-purple bg-purple/5' : 'border-slate-200/70'} flex flex-col justify-between gap-4">
-                        <div class="flex items-start justify-between gap-2">
-                            <div>
-                                <span class="px-2.5 py-0.5 rounded-lg bg-purple/10 text-purple text-xs font-bold">${s.codes.join(', ')}</span>
-                                <h3 class="font-bold text-navy text-base mt-2">${escapeHTML(s.name)}</h3>
-                                <p class="text-xs text-slate-500 mt-1">${s.questionCount} questions • ${escapeHTML(s.unit)}</p>
+                    <div onclick="openLibraryDeck('${escapeHTML(deckName)}')" class="bg-white p-6 rounded-3xl shadow-sm border-2 border-slate-200/80 hover:border-purple cursor-pointer transition hover:shadow-md flex flex-col justify-between gap-4">
+                        <div class="flex items-start justify-between">
+                            <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-2xl">
+                                <i class="fa-solid fa-folder"></i>
                             </div>
-                            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleLibrarySetSelection('${s.id}')" class="w-5 h-5 accent-purple cursor-pointer">
+                            <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold">${qs.length} Questions</span>
                         </div>
-                        <div class="flex items-center justify-between pt-3 border-t border-slate-100 text-xs">
-                            <button onclick="previewLibrarySet('${s.unit}', '${s.codes[0]}')" class="font-bold text-electric hover:underline">Preview Questions</button>
-                            <button onclick="deleteLibrarySet('${s.unit}', '${s.codes[0]}')" class="font-bold text-rose-500 hover:underline">Delete Set</button>
+                        <div>
+                            <h3 class="font-display font-bold text-xl text-navy">${escapeHTML(deckName)}</h3>
+                            <p class="text-xs text-slate-500 mt-1">${codesInDeck.length} grade sub-folder${codesInDeck.length === 1 ? '' : 's'}: <strong class="text-purple">${codesInDeck.join(', ') || 'Empty'}</strong></p>
+                        </div>
+                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-electric">
+                            <span>Open Grade Sub-Folders</span>
+                            <i class="fa-solid fa-chevron-right"></i>
                         </div>
                     </div>
                 `;
             }).join('');
-            updateLibrarySelectionCounter();
         }
 
-        function selectLibraryUnitTab(unit) {
-            selectedLibraryUnit = unit;
-            renderLibrarySection();
+        function openLibraryDeck(deckName) {
+            selectedLibraryUnit = deckName;
+            document.getElementById('library-heading').innerHTML = `<i class="fa-solid fa-folder-open text-purple"></i> Deck: ${escapeHTML(deckName)}`;
+            document.getElementById('library-subheading').textContent = `Grade code sub-folders inside ${deckName}. Click a folder to inspect or verify its questions.`;
+            document.getElementById('btn-library-back-decks').classList.remove('hidden');
+            document.getElementById('library-decks-grid').classList.add('hidden');
+            document.getElementById('library-subfolders-view').classList.remove('hidden');
+            document.getElementById('library-folder-questions-preview').classList.add('hidden');
+
+            const deckQuestions = allQuestions.filter(q => q.unit === deckName);
+            const activeCodes = Object.keys(GRADE_CODES).filter(code => deckQuestions.some(q => q.questionCode === code));
+
+            const subGrid = document.getElementById('library-subfolders-grid');
+            if (activeCodes.length === 0) {
+                subGrid.innerHTML = `<div class="col-span-full bg-white p-8 rounded-3xl text-center text-slate-400">This deck currently has 0 questions.</div>`;
+                return;
+            }
+
+            subGrid.innerHTML = activeCodes.map(code => {
+                const meta = GRADE_CODES[code];
+                const folderQs = deckQuestions.filter(q => q.questionCode === code);
+                return `
+                    <div class="bg-white p-5 rounded-3xl shadow-sm border-2 border-slate-200/80 hover:border-electric transition flex flex-col justify-between gap-4">
+                        <div class="flex items-center justify-between">
+                            <span class="px-3 py-1 rounded-xl border text-sm font-extrabold ${meta.color}">${code}</span>
+                            <span class="text-xs font-bold text-slate-500">${folderQs.length} Questions</span>
+                        </div>
+                        <div>
+                            <h4 class="font-display font-bold text-lg text-navy">${code} – ${escapeHTML(deckName)}</h4>
+                            <p class="text-xs text-slate-500 mt-0.5">${meta.grade}</p>
+                        </div>
+                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                            <button onclick="inspectFolderQuestions('${escapeHTML(deckName)}', '${code}')" class="font-bold text-electric hover:underline">
+                                <i class="fa-solid fa-list-check mr-1"></i> Verify Questions
+                            </button>
+                            <button onclick="deleteLibrarySet('${escapeHTML(deckName)}', '${code}')" class="font-bold text-rose-500 hover:underline">Delete</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
         }
 
-        function toggleLibrarySetSelection(setId) {
-            if (selectedLibrarySetIds.has(setId)) selectedLibrarySetIds.delete(setId);
-            else selectedLibrarySetIds.add(setId);
-            renderLibrarySection();
-        }
-
-        function updateLibrarySelectionCounter() {
-            const count = selectedLibrarySetIds.size;
-            document.getElementById('library-selected-counter').textContent = `${count} set${count === 1 ? '' : 's'} selected`;
-            document.getElementById('btn-play-selected-sets').disabled = count === 0;
-        }
-
-        function previewLibrarySet(unit, code) {
-            navigateTeacher('question-bank');
-            document.getElementById('qb-filter-code').value = code;
-            document.getElementById('qb-filter-unit').value = unit;
-            renderQuestionBank();
+        function inspectFolderQuestions(deckName, code) {
+            const folderQs = allQuestions.filter(q => q.unit === deckName && q.questionCode === code);
+            const panel = document.getElementById('library-folder-questions-preview');
+            panel.classList.remove('hidden');
+            document.getElementById('library-folder-preview-title').textContent = `${code} (${deckName}) — ${folderQs.length} Questions Verified`;
+            document.getElementById('library-folder-preview-body').innerHTML = folderQs.map((q, idx) => `
+                <div class="p-3.5 flex items-start justify-between gap-4 hover:bg-slate-50">
+                    <div>
+                        <span class="font-bold text-slate-400 mr-2">#${idx + 1}</span>
+                        <span class="font-bold text-navy">${escapeHTML(q.question)}</span>
+                        <p class="text-xs text-slate-500 mt-1">
+                            A: ${escapeHTML(q.optionA)} • B: ${escapeHTML(q.optionB)} • C: ${escapeHTML(q.optionC)} • D: ${escapeHTML(q.optionD)}
+                        </p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700 text-xs font-bold shrink-0">Ans: ${q.correctAnswer}</span>
+                </div>
+            `).join('');
         }
 
         function deleteLibrarySet(unit, code) {
-            openConfirmModal(`Delete ${code} Set in ${unit}?`, 'This will remove all questions belonging to this grade code in this unit.', async () => {
+            openConfirmModal(`Delete ${code} Sub-Folder in ${unit}?`, 'This will remove all questions in this sub-folder.', async () => {
                 const toDelete = allQuestions.filter(q => q.unit === unit && q.questionCode === code);
                 for (const q of toDelete) await dbDelete('questions', q.id);
                 await syncUnitSetsFromQuestions();
                 await loadAllDataFromDB();
-                renderLibrarySection();
+                openLibraryDeck(unit);
                 refreshAllTeacherUI();
-                showToast('Set deleted from Library.', 'info');
+                showToast('Sub-folder deleted from Library.', 'info');
             });
         }
 
@@ -2119,7 +2141,10 @@
                     studentHostConn = peerInstance.connect(hostId, { reliable: true });
 
                     studentHostConn.on('open', () => {
-                        showToast(`Connected to Room ${roomId}!`, 'success');
+                        const statusEl = document.getElementById('stu-connection-status');
+                        if (statusEl) {
+                            statusEl.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i> Connected to Room ${roomId}!`;
+                        }
                         if (studentSession && activeGame?.players?.[studentSession.id]) {
                             studentHostConn.send({
                                 type: 'STUDENT_JOIN',
@@ -2130,8 +2155,16 @@
 
                     studentHostConn.on('data', (payload) => {
                         if (payload && (payload.type === 'WELCOME_GAME_DATA' || payload.type === 'GAME_STATE_SYNC') && payload.game) {
+                            // Ignore packets from any old room ID
+                            if (currentRoomCode && currentRoomCode !== 'DEMO' && payload.game.id !== currentRoomCode) {
+                                return;
+                            }
                             activeGame = payload.game;
                             localStorage.setItem('jvr_active_game', JSON.stringify(activeGame));
+                            const statusEl = document.getElementById('stu-connection-status');
+                            if (statusEl && activeGame.status === 'LIVE') {
+                                statusEl.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i> Ready! "${escapeHTML(activeGame.title)}" (${activeGame.questions?.length || 0} Qs)`;
+                            }
                             onGameStateUpdated();
                         }
                     });
@@ -2313,8 +2346,18 @@
             const durationMinutes = parseInt(document.getElementById('cfg-duration').value, 10) || 5;
             const roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
 
+            // Completely clear previous game state & rank memory so Game 1 players never leak into Game 2
+            localStorage.removeItem('jvr_active_game');
+            previousPlayerRanks = {};
+            const urlInput = document.getElementById('live-share-url');
+            if (urlInput) {
+                delete urlInput.dataset.shortened;
+                urlInput.value = '';
+            }
+
             activeGame = {
                 id: roomId,
+                sessionToken: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
                 title: document.getElementById('cfg-title').value.trim() || `${wizardSelectedUnit} – Jasmine Vocab Race`,
                 status: 'LIVE',
                 createdAt: new Date().toISOString(),
@@ -2360,11 +2403,12 @@
 
             persistAndBroadcastGame();
             initTeacherHostPeer(roomId);
-            navigateTeacher('live-games');
+            navigateTeacher('leaderboard');
             updateLiveGameConsoleUI();
+            renderLeaderboard();
             startTeacherCountdown();
             playSound('start');
-            showToast(`Race Launched! Room Code: ${roomId}`, 'success');
+            showToast(`Game Launched! Room Code: ${roomId}`, 'success');
         }
 
         function persistAndBroadcastGame() {
@@ -2379,15 +2423,20 @@
         function handleSyncMessage(data) {
             if (!data) return;
             if (data.type === 'GAME_STATE_SYNC' && data.game) {
+                // Ignore sync messages from a previous/different room
+                if (currentRoomCode && currentRoomCode !== 'DEMO' && data.game.id !== currentRoomCode) {
+                    return;
+                }
                 activeGame = data.game;
                 onGameStateUpdated();
-            } else if (data.type === 'STUDENT_JOIN' && activeGame) {
+            } else if (data.type === 'STUDENT_JOIN' && activeGame && activeGame.status === 'LIVE') {
+                // Reject joins meant for an older ended game session
+                if (data.roomId && data.roomId !== activeGame.id) return;
                 activeGame.players[data.player.id] = data.player;
                 persistAndBroadcastGame();
                 onGameStateUpdated();
-            } else if (data.type === 'STUDENT_SCORE_UPDATE' && activeGame) {
-                // Preserve any existing score deductions caused by rivals while updating student stats
-                const prevScore = activeGame.players[data.player.id]?.score;
+            } else if (data.type === 'STUDENT_SCORE_UPDATE' && activeGame && activeGame.status === 'LIVE') {
+                if (data.roomId && data.roomId !== activeGame.id) return;
                 activeGame.players[data.player.id] = data.player;
                 if (data.powerLog) {
                     activeGame.powerLogs = activeGame.powerLogs || [];
@@ -2426,68 +2475,86 @@
         }
 
         // =====================================================================
-        // 9. LIVE GAME CONSOLE, QR CODE & COUNTDOWN TIMER
+        // 9. LIVE ARENA QR CODE, POWER FEED & COUNTDOWN TIMER
         // =====================================================================
         function updateLiveGameConsoleUI() {
-            const noBanner = document.getElementById('no-active-game-banner');
-            const consoleEl = document.getElementById('active-game-console');
             const liveBadge = document.getElementById('live-badge');
+            const livePill = document.getElementById('lb-live-pill');
+            const qrCard = document.getElementById('arena-qr-card');
 
-            if (!activeGame || activeGame.status !== 'LIVE') {
-                noBanner.classList.remove('hidden');
-                consoleEl.classList.add('hidden');
-                liveBadge.classList.add('hidden');
+            if (!activeGame) {
+                if (liveBadge) liveBadge.classList.add('hidden');
+                if (livePill) {
+                    livePill.textContent = 'IDLE';
+                    livePill.className = 'px-3 py-1 rounded-full bg-slate-600 text-white text-xs font-bold';
+                }
+                if (qrCard) qrCard.classList.add('hidden');
                 return;
             }
 
-            noBanner.classList.add('hidden');
-            consoleEl.classList.remove('hidden');
-            liveBadge.classList.remove('hidden');
+            document.getElementById('lb-arena-title').textContent = activeGame.title;
+            document.getElementById('lb-room-badge').textContent = `ROOM: ${activeGame.id}`;
+            document.getElementById('live-active-codes').textContent = `Codes: ${activeGame.activeCodes.join(', ')}`;
 
-            document.getElementById('live-session-id-badge').textContent = `ROOM: ${activeGame.id}`;
-            document.getElementById('live-game-title').textContent = activeGame.title;
-            document.getElementById('live-active-codes').textContent = `Active Grade Codes: ${activeGame.activeCodes.join(', ')}`;
+            if (activeGame.status === 'LIVE') {
+                if (liveBadge) liveBadge.classList.remove('hidden');
+                if (livePill) {
+                    livePill.textContent = 'LIVE';
+                    livePill.className = 'px-3 py-1 rounded-full bg-rose-500 text-white text-xs font-bold animate-pulse';
+                }
+                if (qrCard) qrCard.classList.remove('hidden');
 
-            // Generate Ultra-Short Hash Access URL (e.g., https://user.github.io/repo/#A8F9) & QR Code
-            const cleanBaseUrl = window.location.href.split('#')[0].split('?')[0].replace(/index\.html$/, '');
-            const joinUrl = `${cleanBaseUrl}#${activeGame.id}`;
-            const urlInput = document.getElementById('live-share-url');
-            if (!urlInput.dataset.shortened && urlInput.value !== joinUrl) {
-                urlInput.value = joinUrl;
-                renderQRCode(joinUrl);
-            }
-
-            // Update Mini Live Standings
-            const players = Object.values(activeGame.players || {}).sort((a, b) => b.score - a.score);
-            document.getElementById('live-player-count').textContent = `${players.length} Student${players.length === 1 ? '' : 's'} Connected`;
-
-            const miniLb = document.getElementById('live-mini-leaderboard');
-            if (players.length === 0) {
-                miniLb.innerHTML = `<p class="text-xs text-slate-400 italic">Waiting for students to join...</p>`;
+                // Generate Ultra-Short Hash Access URL (e.g., https://user.github.io/repo/#A8F9) & QR Code
+                const cleanBaseUrl = window.location.href.split('#')[0].split('?')[0].replace(/index\.html$/, '');
+                const joinUrl = `${cleanBaseUrl}#${activeGame.id}`;
+                const urlInput = document.getElementById('live-share-url');
+                if (urlInput && !urlInput.dataset.shortened && urlInput.value !== joinUrl) {
+                    urlInput.value = joinUrl;
+                    renderQRCode(joinUrl);
+                }
             } else {
-                miniLb.innerHTML = players.slice(0, 8).map((p, idx) => `
-                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200/70 text-xs">
-                        <div class="flex items-center gap-2">
-                            <span class="w-5 h-5 rounded-md bg-navy text-white font-bold flex items-center justify-center text-[11px]">${idx + 1}</span>
-                            <span class="font-bold text-navy">${escapeHTML(p.name)}</span>
-                            <span class="px-1.5 py-0.5 rounded bg-purple/10 text-purple font-bold text-[10px]">${p.questionCode}</span>
-                        </div>
-                        <span class="font-display font-bold text-electric text-sm">${p.score}</span>
-                    </div>
-                `).join('');
+                if (liveBadge) liveBadge.classList.add('hidden');
+                if (livePill) {
+                    livePill.textContent = 'ENDED';
+                    livePill.className = 'px-3 py-1 rounded-full bg-amber-500 text-navy text-xs font-bold';
+                }
+                if (qrCard) qrCard.classList.add('hidden');
             }
 
-            // Update Power Feed
+            const players = Object.values(activeGame.players || {});
+            const countEl = document.getElementById('live-player-count');
+            if (countEl) {
+                countEl.textContent = `${players.length} Racer${players.length === 1 ? '' : 's'} Joined`;
+            }
+
+            // Update Right-Column Power Card Activity Feed
             const feedEl = document.getElementById('live-power-feed');
             const logs = activeGame.powerLogs || [];
-            if (logs.length === 0) {
-                feedEl.innerHTML = `<p class="text-slate-400 italic">Power activations will appear here in real time...</p>`;
-            } else {
-                feedEl.innerHTML = logs.slice(0, 10).map(log => `
-                    <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
-                        <i class="fa-solid fa-bolt text-amber-500 mr-1"></i> ${escapeHTML(log)}
-                    </div>
-                `).join('');
+            if (feedEl) {
+                if (logs.length === 0) {
+                    feedEl.innerHTML = `
+                        <div class="text-center py-12 text-slate-400 space-y-2">
+                            <i class="fa-solid fa-wand-sparkles text-2xl opacity-50"></i>
+                            <p>Power card draws, steals, deductions & 2X boosts will appear here live!</p>
+                        </div>
+                    `;
+                } else {
+                    feedEl.innerHTML = logs.slice(0, 25).map(log => {
+                        const isSteal = log.includes('STOLE') || log.includes('DEDUCTED');
+                        const isDouble = log.includes('DOUBLE');
+                        const badgeClass = isSteal
+                            ? 'bg-rose-50 border-rose-200 text-rose-900'
+                            : isDouble
+                            ? 'bg-purple/10 border-purple/30 text-purple'
+                            : 'bg-amber-50 border-amber-200 text-amber-900';
+                        return `
+                            <div class="p-3 rounded-2xl border ${badgeClass} font-semibold animate-pop">
+                                <i class="fa-solid ${isSteal ? 'fa-mask text-rose-500' : isDouble ? 'fa-angles-up text-purple' : 'fa-bolt text-amber-500'} mr-1.5"></i>
+                                ${escapeHTML(log)}
+                            </div>
+                        `;
+                    }).join('');
+                }
             }
         }
 
@@ -2669,30 +2736,30 @@
         }
 
         function renderLeaderboard() {
-            const viewMode = document.getElementById('lb-filter-view')?.value || 'ALL';
             const players = Object.values(activeGame?.players || {}).sort((a, b) => b.score - a.score);
 
-            let displayed = players;
-            if (viewMode === 'TOP3') displayed = players.slice(0, 3);
-            if (viewMode === 'TOP10') displayed = players.slice(0, 10);
-
-            const html = buildLeaderboardHTML(displayed, false);
+            const html = buildLeaderboardHTML(players, false);
             document.getElementById('embedded-leaderboard-wrapper').innerHTML = html;
 
             const projContent = document.getElementById('projector-content');
             if (projContent) {
                 document.getElementById('proj-game-title').textContent = activeGame?.title || 'JASMINE VOCAB RACE';
-                projContent.innerHTML = buildLeaderboardHTML(displayed, true);
+                projContent.innerHTML = buildLeaderboardHTML(players, true);
             }
+
+            // Record latest ranks for smooth rank-up highlight animation
+            players.forEach((p, idx) => {
+                previousPlayerRanks[p.id] = idx + 1;
+            });
         }
 
         function buildLeaderboardHTML(players, isProjector) {
             if (players.length === 0) {
                 return `
                     <div class="text-center py-16 space-y-3">
-                        <i class="fa-solid fa-trophy text-5xl text-gold/40"></i>
-                        <h3 class="text-2xl font-display font-bold text-white">Waiting for Racers to Score!</h3>
-                        <p class="text-sm text-blue-200">Publish a race and have students join using their grade Question Code.</p>
+                        <i class="fa-solid fa-users text-5xl text-gold/40 animate-bounce"></i>
+                        <h3 class="text-2xl font-display font-bold text-white">Waiting for Students to Join...</h3>
+                        <p class="text-sm text-blue-200">Scan the QR code in the top-left corner and enter your Question Code!</p>
                     </div>
                 `;
             }
@@ -2701,27 +2768,29 @@
             const rest = players.slice(3);
 
             const podiumHTML = `
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mb-8 items-end">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 mb-6 items-end">
                     ${[1, 0, 2].map(idx => {
                         const p = top3[idx];
                         if (!p) return '<div></div>';
                         const rank = idx + 1;
+                        const prevRank = previousPlayerRanks[p.id];
+                        const movedUp = prevRank && prevRank > rank;
                         const styles = rank === 1
-                            ? 'bg-gradient-to-b from-amber-400/25 to-amber-600/20 rank-1-glow md:py-8'
+                            ? 'bg-gradient-to-b from-amber-400/25 to-amber-600/20 rank-1-glow md:py-7'
                             : rank === 2
-                            ? 'bg-white/10 rank-2-glow md:py-6'
-                            : 'bg-orange-900/25 rank-3-glow md:py-5';
+                            ? 'bg-white/10 rank-2-glow md:py-5'
+                            : 'bg-orange-900/25 rank-3-glow md:py-4';
                         const medalColor = rank === 1 ? 'text-gold' : rank === 2 ? 'text-slate-200' : 'text-amber-500';
                         return `
-                            <div class="rounded-3xl p-6 text-center backdrop-blur-md transition-all ${styles}">
-                                <div class="text-3xl sm:text-5xl mb-2 ${medalColor}">
+                            <div class="racer-row ${movedUp ? 'rank-changed' : ''} rounded-3xl p-5 text-center backdrop-blur-md ${styles}">
+                                <div class="text-3xl sm:text-4xl mb-1.5 ${medalColor}">
                                     <i class="fa-solid ${rank === 1 ? 'fa-crown animate-float' : 'fa-medal'}"></i>
                                 </div>
-                                <span class="px-3 py-1 rounded-full bg-white/15 text-xs font-extrabold uppercase tracking-wider">Rank #${rank}</span>
-                                <h3 class="${isProjector ? 'text-2xl sm:text-4xl' : 'text-xl sm:text-2xl'} font-display font-bold text-white mt-2 truncate">${escapeHTML(p.name)}</h3>
+                                <span class="px-3 py-0.5 rounded-full bg-white/15 text-xs font-extrabold uppercase tracking-wider">Rank #${rank}</span>
+                                <h3 class="${isProjector ? 'text-2xl sm:text-4xl' : 'text-lg sm:text-xl'} font-display font-bold text-white mt-2 truncate">${escapeHTML(p.name)}</h3>
                                 ${!hideLeaderboardCodes ? `<span class="inline-block mt-1 px-2.5 py-0.5 rounded-lg bg-electric text-white text-xs font-bold">${p.questionCode}</span>` : ''}
-                                <div class="${isProjector ? 'text-4xl sm:text-5xl' : 'text-3xl'} font-display font-bold text-gold mt-3">${p.score.toLocaleString()}</div>
-                                <p class="text-xs text-blue-200 mt-1">${p.correctCount} Correct • ${p.powersUsed || 0} Powers</p>
+                                <div class="${isProjector ? 'text-4xl sm:text-5xl' : 'text-2xl sm:text-3xl'} font-display font-bold text-gold mt-2">${p.score.toLocaleString()}</div>
+                                <p class="text-[11px] text-blue-200 mt-1">${p.correctCount} Correct • ${p.powersUsed || 0} Powers</p>
                             </div>
                         `;
                     }).join('')}
@@ -2729,21 +2798,23 @@
             `;
 
             const listHTML = rest.length === 0 ? '' : `
-                <div class="space-y-3">
+                <div class="space-y-2.5">
                     ${rest.map((p, i) => {
                         const rank = i + 4;
+                        const prevRank = previousPlayerRanks[p.id];
+                        const movedUp = prevRank && prevRank > rank;
                         return `
-                            <div class="flex items-center justify-between px-5 py-4 rounded-2xl bg-white/10 border border-white/10 hover:bg-white/15 transition">
-                                <div class="flex items-center gap-4">
-                                    <span class="${isProjector ? 'w-12 h-12 text-2xl' : 'w-9 h-9 text-base'} rounded-xl bg-white/15 font-display font-bold flex items-center justify-center text-blue-200">${rank}</span>
+                            <div class="racer-row ${movedUp ? 'rank-changed' : ''} flex items-center justify-between px-4 py-3.5 rounded-2xl bg-white/10 border border-white/10 hover:bg-white/15">
+                                <div class="flex items-center gap-3.5">
+                                    <span class="${isProjector ? 'w-12 h-12 text-2xl' : 'w-9 h-9 text-sm'} rounded-xl bg-white/15 font-display font-bold flex items-center justify-center text-blue-200">${rank}</span>
                                     <div>
-                                        <span class="${isProjector ? 'text-2xl' : 'text-lg'} font-bold text-white">${escapeHTML(p.name)}</span>
+                                        <span class="${isProjector ? 'text-2xl' : 'text-base'} font-bold text-white">${escapeHTML(p.name)}</span>
                                         ${!hideLeaderboardCodes ? `<span class="ml-2 px-2 py-0.5 rounded bg-purple text-white text-xs font-bold">${p.questionCode}</span>` : ''}
                                     </div>
                                 </div>
-                                <div class="flex items-center gap-6">
+                                <div class="flex items-center gap-5">
                                     <span class="hidden sm:inline text-xs text-blue-200 font-semibold">${p.correctCount} Correct • ${p.powersUsed || 0} Powers</span>
-                                    <span class="${isProjector ? 'text-3xl' : 'text-2xl'} font-display font-bold text-gold">${p.score.toLocaleString()}</span>
+                                    <span class="${isProjector ? 'text-3xl' : 'text-xl'} font-display font-bold text-gold">${p.score.toLocaleString()}</span>
                                 </div>
                             </div>
                         `;
@@ -2786,10 +2857,25 @@
 
             if (!name || !questionCode) return;
 
-            // Load active game or fallback to local Question Bank if student opened directly
-            const storedGame = localStorage.getItem('jvr_active_game');
-            if (storedGame) {
-                activeGame = JSON.parse(storedGame);
+            // Load active game ONLY if it matches the current QR room code and is still LIVE
+            const storedGameRaw = localStorage.getItem('jvr_active_game');
+            if (storedGameRaw) {
+                try {
+                    const parsed = JSON.parse(storedGameRaw);
+                    if ((!currentRoomCode || currentRoomCode === 'DEMO' || parsed.id === currentRoomCode) && parsed.status === 'LIVE') {
+                        activeGame = parsed;
+                    } else {
+                        localStorage.removeItem('jvr_active_game');
+                        activeGame = null;
+                    }
+                } catch (e) {
+                    activeGame = null;
+                }
+            }
+
+            if (activeGame && activeGame.status === 'ENDED') {
+                showToast('This game session has already ended. Scan the new QR code from your teacher!', 'error');
+                return;
             }
 
             // CRITICAL RULE: Filter questions strictly matching the student's Question Code!
@@ -2797,25 +2883,32 @@
             if (activeGame && Array.isArray(activeGame.questions) && activeGame.questions.length > 0) {
                 matchingQuestions = activeGame.questions.filter(q => q.questionCode === questionCode);
             }
-            if (matchingQuestions.length === 0) {
-                // Fallback to Question Bank for that specific code
+            if (matchingQuestions.length === 0 && (!currentRoomCode || currentRoomCode === 'DEMO')) {
                 matchingQuestions = allQuestions.filter(q => q.questionCode === questionCode);
             }
 
             if (matchingQuestions.length === 0) {
-                showToast(`Waiting for Teacher's room (${currentRoomCode}) or no questions for ${questionCode}. Try again in 2 seconds!`, 'error');
+                showToast(`Syncing questions for ${questionCode} from teacher... Please tap JOIN GAME again in 2 seconds!`, 'warning');
                 if (currentRoomCode && currentRoomCode !== 'DEMO') {
                     connectStudentToTeacherHost(currentRoomCode);
                 }
                 return;
             }
 
-            // Store immutable copy of this student's grade question set so infinite loop never fails after Q4
-            studentBaseQuestions = [...matchingQuestions];
+            // Deduplicate by ID/prompt and store immutable copy so student cycles through all 30+ questions cleanly
+            const seenPrompts = new Set();
+            studentBaseQuestions = matchingQuestions.filter(q => {
+                const key = q.id || q.question;
+                if (seenPrompts.has(key)) return false;
+                seenPrompts.add(key);
+                return true;
+            });
+            lastAskedQuestionId = null;
 
-            // Create isolated Student Session
+            // Create isolated Student Session with unique player ID per game
             studentSession = {
-                id: 'stu-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                id: 'stu-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                roomId: activeGame?.id || currentRoomCode || 'LOCAL',
                 name,
                 studentId,
                 questionCode,
@@ -2829,7 +2922,7 @@
                 questionNumber: 0
             };
 
-            // Build student's grade-filtered question queue
+            // Build initial shuffled deck of all questions for this code
             studentQuestionPool = activeGame?.settings?.shuffleQuestions !== false
                 ? shuffleArray([...studentBaseQuestions])
                 : [...studentBaseQuestions];
@@ -2867,76 +2960,12 @@
             activeGame.players = activeGame.players || {};
             activeGame.players[studentSession.id] = { ...studentSession };
             persistAndBroadcastGame();
+            const joinPayload = { type: 'STUDENT_JOIN', roomId: activeGame.id, player: activeGame.players[studentSession.id] };
             if (syncChannel) {
-                syncChannel.postMessage({ type: 'STUDENT_JOIN', player: activeGame.players[studentSession.id] });
+                syncChannel.postMessage(joinPayload);
             }
             if (studentHostConn && studentHostConn.open) {
-                studentHostConn.send({ type: 'STUDENT_JOIN', player: activeGame.players[studentSession.id] });
-            }
-            if (matchingQuestions.length === 0) {
-                // Fallback to Question Bank for that specific code
-                matchingQuestions = allQuestions.filter(q => q.questionCode === questionCode);
-            }
-
-            if (matchingQuestions.length === 0) {
-                showToast(`No questions available for code ${questionCode}. Ask your teacher to check the active sets!`, 'error');
-                return;
-            }
-
-            // Create isolated Student Session
-            studentSession = {
-                id: 'stu-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-                name,
-                studentId,
-                questionCode,
-                score: 0,
-                correctCount: 0,
-                wrongCount: 0,
-                streak: 0,
-                bestStreak: 0,
-                powersUsed: 0,
-                doublePointsActive: false,
-                questionNumber: 0
-            };
-
-            // Build student's grade-filtered question queue
-            studentQuestionPool = activeGame?.settings?.shuffleQuestions !== false
-                ? shuffleArray([...matchingQuestions])
-                : [...matchingQuestions];
-
-            // Register student into active game session
-            if (!activeGame) {
-                activeGame = {
-                    id: 'LOCAL',
-                    title: 'Jasmine Vocab Race',
-                    status: 'LIVE',
-                    endTime: Date.now() + 5 * 60 * 1000,
-                    activeCodes: [questionCode],
-                    settings: {
-                        timePerQuestion: 20,
-                        pointsPerCorrect: 100,
-                        wrongPenalty: 0,
-                        streakRequired: 3,
-                        shuffleOptions: true,
-                        showFeedback: true,
-                        sfx: true,
-                        powers: {
-                            steal: { enabled: true, percent: 20 },
-                            fiftyFifty: { enabled: true },
-                            bonus: { enabled: true, points: 100 },
-                            deduct: { enabled: true, points: 100 },
-                            doublePoints: { enabled: true }
-                        }
-                    },
-                    players: {},
-                    powerLogs: []
-                };
-            }
-
-            activeGame.players[studentSession.id] = { ...studentSession };
-            persistAndBroadcastGame();
-            if (syncChannel) {
-                syncChannel.postMessage({ type: 'STUDENT_JOIN', player: activeGame.players[studentSession.id] });
+                studentHostConn.send(joinPayload);
             }
 
             // Transition to Student Play Screen
@@ -2966,7 +2995,7 @@
             }
 
             if (!Array.isArray(studentQuestionPool) || studentQuestionPool.length === 0) {
-                // Refill and reshuffle grade-specific questions safely from studentBaseQuestions
+                // Refill and reshuffle all grade-specific questions only after every single question has been asked
                 const sourceList = (studentBaseQuestions && studentBaseQuestions.length > 0)
                     ? studentBaseQuestions
                     : (activeGame?.questions || []).filter(q => q.questionCode === studentSession.questionCode);
@@ -2975,9 +3004,16 @@
                     finishStudentGame();
                     return;
                 }
-                studentQuestionPool = activeGame?.settings?.shuffleQuestions !== false
+                const freshPool = activeGame?.settings?.shuffleQuestions !== false
                     ? shuffleArray([...sourceList])
                     : [...sourceList];
+
+                // Prevent immediate back-to-back repeat across deck boundaries
+                if (freshPool.length > 1 && (freshPool[0].id || freshPool[0].question) === lastAskedQuestionId) {
+                    const first = freshPool.shift();
+                    freshPool.push(first);
+                }
+                studentQuestionPool = freshPool;
             }
 
             currentStudentQuestion = studentQuestionPool.shift();
@@ -2985,6 +3021,7 @@
                 finishStudentGame();
                 return;
             }
+            lastAskedQuestionId = currentStudentQuestion.id || currentStudentQuestion.question;
             studentSession.questionNumber += 1;
             isAnsweringLocked = false;
 
@@ -3158,6 +3195,7 @@
             persistAndBroadcastGame();
             const updatePayload = {
                 type: 'STUDENT_SCORE_UPDATE',
+                roomId: activeGame.id,
                 player: activeGame.players[studentSession.id],
                 powerLog,
                 stealTargetId,
@@ -3174,7 +3212,7 @@
         }
 
         // =====================================================================
-        // 12. MYSTERY FLIP POWER CARD SYSTEM (STEAL, 50/50, BONUS, DEDUCT, RARE 2X)
+        // 12. MYSTERY FLIP POWER CARD SYSTEM (FAIR RANDOM DEALING ACROSS ALL PLAYERS)
         // =====================================================================
         let mysteryDeckCards = [];
         let hasFlippedMysteryCard = false;
@@ -3238,22 +3276,25 @@
                 return;
             }
 
-            // Build 4 hidden mystery cards: Double Points (2X) is RARE (~15% chance per card slot, max 1 in deck)
-            mysteryDeckCards = [];
-            let doubleIncluded = false;
-            const shuffledCommon = shuffleArray([...commonPool]);
-
-            for (let i = 0; i < 4; i++) {
-                if (doubleCard && !doubleIncluded && Math.random() < 0.15) {
-                    mysteryDeckCards.push({ ...doubleCard });
-                    doubleIncluded = true;
-                } else if (shuffledCommon.length > 0) {
-                    mysteryDeckCards.push({ ...shuffledCommon[i % shuffledCommon.length] });
-                } else if (doubleCard) {
-                    mysteryDeckCards.push({ ...doubleCard });
+            // Build a fair, unbiased 4-card mystery hand:
+            // 1. Shuffle commonPool first so every enabled power card has an equal probability of being dealt
+            // 2. Roll independently (~15%) to replace one slot with the Legendary 2X card
+            // 3. Shuffle final 4 cards so positions #1..#4 are completely unpredictable
+            let hand = [];
+            if (commonPool.length > 0) {
+                const shuffledCommon = shuffleArray([...commonPool]);
+                for (let i = 0; i < 4; i++) {
+                    hand.push({ ...shuffledCommon[i % shuffledCommon.length] });
                 }
+                if (doubleCard && Math.random() < 0.25) {
+                    // ~25% chance one of the 4 face-down cards is Rare 2X (so ~6-15% pick rate)
+                    hand[0] = { ...doubleCard };
+                }
+            } else if (doubleCard) {
+                hand = [{ ...doubleCard }, { ...doubleCard }, { ...doubleCard }, { ...doubleCard }];
             }
-            mysteryDeckCards = shuffleArray(mysteryDeckCards);
+
+            mysteryDeckCards = shuffleArray(hand);
             hasFlippedMysteryCard = false;
 
             playSound('power');
