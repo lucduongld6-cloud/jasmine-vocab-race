@@ -14,6 +14,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <!-- Tone.js for Synthesized Sound Effects (No external audio files required) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- PeerJS for Real-Time Cross-Device Classroom Sync on GitHub Pages -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <!-- Canvas Confetti for Victory Celebrations -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
 
@@ -1338,6 +1340,7 @@
 
         // Student Session State
         let studentSession = null;
+        let studentBaseQuestions = [];
         let studentQuestionPool = [];
         let currentStudentQuestion = null;
         let currentQuestionOptions = [];
@@ -1346,11 +1349,16 @@
         let isAnsweringLocked = false;
         let pendingPowerChoice = null;
 
-        // Real-time Cross-Tab Synchronization Channel
+        // Real-time Cross-Device (PeerJS WebRTC) & Cross-Tab Synchronization
         const syncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('jasmine_vocab_race_sync') : null;
+        let peerInstance = null;
+        let hostConnections = new Map();
+        let studentHostConn = null;
+        let currentRoomCode = null;
+        let uiSynth = null;
 
         // =====================================================================
-        // 1. INITIALIZATION & ROUTING
+        // 1. INITIALIZATION & DUAL-MODE ROUTING (TEACHER VS. STUDENT)
         // =====================================================================
         window.addEventListener('DOMContentLoaded', async () => {
             await initIndexedDB();
@@ -1402,38 +1410,64 @@
             document.getElementById('student-app').classList.add('hidden');
             refreshAllTeacherUI();
             if (activeGame && activeGame.status === 'LIVE') {
+                initTeacherHostPeer(activeGame.id);
                 startTeacherCountdown();
                 updateLiveGameConsoleUI();
             }
         }
 
         function enterStudentMode(roomCode) {
+            currentRoomCode = roomCode || 'DEMO';
             // Strictly hide Teacher UI so students cannot access dashboards or edit questions
             document.getElementById('teacher-app').remove();
             document.getElementById('projector-overlay').remove();
             document.getElementById('student-app').classList.remove('hidden');
 
+            // Connect to Teacher's device over WebRTC so questions & scores sync live across phones
+            if (currentRoomCode && currentRoomCode !== 'DEMO') {
+                connectStudentToTeacherHost(currentRoomCode);
+            }
+
             if (activeGame && activeGame.status === 'LIVE') {
                 updateStudentTimerBadge();
-                setInterval(updateStudentTimerBadge, 1000);
             }
-        }
-
-        function openStudentSimulator() {
-            const room = activeGame ? activeGame.id : 'DEMO';
-            const baseUrl = window.location.href.split('#')[0].split('?')[0].replace(/index\.html$/, '');
-            const url = `${baseUrl}#${room}`;
-            window.open(url, '_blank');
+            setInterval(updateStudentTimerBadge, 1000);
         }
 
         // =====================================================================
-        // 2. INDEXEDDB PERSISTENT STORAGE ENGINE
+        // CROSS-DEVICE REAL-TIME CLASSROOM NETWORK (PeerJS WebRTC)
+        // =====================================================================
+        function initTeacherHostPeer(roomId) {
+            if (typeof Peer === 'undefined') return;
+            if (peerInstance) {
+                try { peerInstance.destroy(); } catch (e) {}
+                hostConnections.clear();
+            }
+            const peerId = `jvr-host-${roomId.toLowerCase()}`;
+            peerInstance = new Peer(peerId, { debug: 0 });
+
+            peerInstance.on('open', () => {
+                console.log('Teacher Live Room Host active:', peerId);
+            });
+
+            peerInstance.on('connection', (conn) => {
+                hostConnections.set(conn.peer, conn);
+                conn.on('open', () => {
+                    if (activeGame) {
+                        conn.send({ type: 'WELCOME_GAME_DATA', game: activeGame });
+                    }
+                }, 3000);
+            });
+        }
+
+        // =====================================================================
+        // 2. INDEXEDDB PERSISTENT STORAGE LAYER
         // =====================================================================
         function initIndexedDB() {
-            return new Promise((resolve, reject) => {
+            return new Promise((resolve) => {
                 const request = indexedDB.open('JasmineVocabRaceDB', 1);
-                request.onupgradeneeded = (event) => {
-                    const database = event.target.result;
+                request.onupgradeneeded = (e) => {
+                    const database = e.target.result;
                     if (!database.objectStoreNames.contains('questions')) {
                         database.createObjectStore('questions', { keyPath: 'id' });
                     }
@@ -1444,13 +1478,12 @@
                         database.createObjectStore('gameHistory', { keyPath: 'id' });
                     }
                 };
-                request.onsuccess = (event) => {
-                    db = event.target.result;
+                request.onsuccess = (e) => {
+                    db = e.target.result;
                     resolve(db);
                 };
-                request.onerror = (event) => {
-                    console.error('IndexedDB error:', event.target.error);
-                    showToast('Database initialization error. Using memory fallback.', 'error');
+                request.onerror = () => {
+                    console.warn('IndexedDB unavailable, falling back to memory/localStorage.');
                     resolve(null);
                 };
             });
@@ -2412,6 +2445,7 @@
             };
 
             persistAndBroadcastGame();
+            initTeacherHostPeer(roomId);
             navigateTeacher('live-games');
             updateLiveGameConsoleUI();
             startTeacherCountdown();
@@ -2425,6 +2459,7 @@
             if (syncChannel) {
                 syncChannel.postMessage({ type: 'GAME_STATE_SYNC', game: activeGame });
             }
+            broadcastToStudentPeers({ type: 'GAME_STATE_SYNC', game: activeGame });
         }
 
         function handleSyncMessage(data) {
@@ -2437,8 +2472,11 @@
                 persistAndBroadcastGame();
                 onGameStateUpdated();
             } else if (data.type === 'STUDENT_SCORE_UPDATE' && activeGame) {
+                // Preserve any existing score deductions caused by rivals while updating student stats
+                const prevScore = activeGame.players[data.player.id]?.score;
                 activeGame.players[data.player.id] = data.player;
                 if (data.powerLog) {
+                    activeGame.powerLogs = activeGame.powerLogs || [];
                     activeGame.powerLogs.unshift(data.powerLog);
                 }
                 if (data.stealTargetId && activeGame.players[data.stealTargetId]) {
@@ -2842,8 +2880,84 @@
 
             // CRITICAL RULE: Filter questions strictly matching the student's Question Code!
             let matchingQuestions = [];
-            if (activeGame && activeGame.questions && activeGame.questions.length > 0) {
+            if (activeGame && Array.isArray(activeGame.questions) && activeGame.questions.length > 0) {
                 matchingQuestions = activeGame.questions.filter(q => q.questionCode === questionCode);
+            }
+            if (matchingQuestions.length === 0) {
+                // Fallback to Question Bank for that specific code
+                matchingQuestions = allQuestions.filter(q => q.questionCode === questionCode);
+            }
+
+            if (matchingQuestions.length === 0) {
+                showToast(`Waiting for Teacher's room (${currentRoomCode}) or no questions for ${questionCode}. Try again in 2 seconds!`, 'error');
+                if (currentRoomCode && currentRoomCode !== 'DEMO') {
+                    connectStudentToTeacherHost(currentRoomCode);
+                }
+                return;
+            }
+
+            // Store immutable copy of this student's grade question set so infinite loop never fails after Q4
+            studentBaseQuestions = [...matchingQuestions];
+
+            // Create isolated Student Session
+            studentSession = {
+                id: 'stu-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                name,
+                studentId,
+                questionCode,
+                score: 0,
+                correctCount: 0,
+                wrongCount: 0,
+                streak: 0,
+                bestStreak: 0,
+                powersUsed: 0,
+                doublePointsActive: false,
+                questionNumber: 0
+            };
+
+            // Build student's grade-filtered question queue
+            studentQuestionPool = activeGame?.settings?.shuffleQuestions !== false
+                ? shuffleArray([...studentBaseQuestions])
+                : [...studentBaseQuestions];
+
+            // Register student into active game session
+            if (!activeGame) {
+                activeGame = {
+                    id: currentRoomCode || 'LOCAL',
+                    title: 'Jasmine Vocab Race',
+                    status: 'LIVE',
+                    endTime: Date.now() + 10 * 60 * 1000,
+                    activeCodes: [questionCode],
+                    questions: [...studentBaseQuestions],
+                    settings: {
+                        timePerQuestion: 20,
+                        pointsPerCorrect: 100,
+                        wrongPenalty: 0,
+                        streakRequired: 3,
+                        shuffleOptions: true,
+                        showFeedback: true,
+                        sfx: true,
+                        powers: {
+                            steal: { enabled: true, percent: 20 },
+                            fiftyFifty: { enabled: true },
+                            bonus: { enabled: true, points: 100 },
+                            deduct: { enabled: true, points: 100 },
+                            doublePoints: { enabled: true }
+                        }
+                    },
+                    players: {},
+                    powerLogs: []
+                };
+            }
+
+            activeGame.players = activeGame.players || {};
+            activeGame.players[studentSession.id] = { ...studentSession };
+            persistAndBroadcastGame();
+            if (syncChannel) {
+                syncChannel.postMessage({ type: 'STUDENT_JOIN', player: activeGame.players[studentSession.id] });
+            }
+            if (studentHostConn && studentHostConn.open) {
+                studentHostConn.send({ type: 'STUDENT_JOIN', player: activeGame.players[studentSession.id] });
             }
             if (matchingQuestions.length === 0) {
                 // Fallback to Question Bank for that specific code
@@ -2937,13 +3051,26 @@
                 return;
             }
 
-            if (studentQuestionPool.length === 0) {
-                // Refill and reshuffle grade-specific questions so student can keep racing until timer ends
-                const basePool = activeGame.questions.filter(q => q.questionCode === studentSession.questionCode);
-                studentQuestionPool = shuffleArray([...basePool]);
+            if (!Array.isArray(studentQuestionPool) || studentQuestionPool.length === 0) {
+                // Refill and reshuffle grade-specific questions safely from studentBaseQuestions
+                const sourceList = (studentBaseQuestions && studentBaseQuestions.length > 0)
+                    ? studentBaseQuestions
+                    : (activeGame?.questions || []).filter(q => q.questionCode === studentSession.questionCode);
+
+                if (sourceList.length === 0) {
+                    finishStudentGame();
+                    return;
+                }
+                studentQuestionPool = activeGame?.settings?.shuffleQuestions !== false
+                    ? shuffleArray([...sourceList])
+                    : [...sourceList];
             }
 
             currentStudentQuestion = studentQuestionPool.shift();
+            if (!currentStudentQuestion) {
+                finishStudentGame();
+                return;
+            }
             studentSession.questionNumber += 1;
             isAnsweringLocked = false;
 
@@ -3102,6 +3229,7 @@
 
         function syncStudentProgress(powerLog = null, stealTargetId = null, stolenAmount = 0, deductTargetId = null, deductAmount = 0) {
             if (!activeGame || !studentSession) return;
+            activeGame.players = activeGame.players || {};
             activeGame.players[studentSession.id] = { ...studentSession };
             if (powerLog) {
                 activeGame.powerLogs = activeGame.powerLogs || [];
@@ -3114,16 +3242,20 @@
                 activeGame.players[deductTargetId].score = Math.max(0, activeGame.players[deductTargetId].score - deductAmount);
             }
             persistAndBroadcastGame();
+            const updatePayload = {
+                type: 'STUDENT_SCORE_UPDATE',
+                player: activeGame.players[studentSession.id],
+                powerLog,
+                stealTargetId,
+                stolenAmount,
+                deductTargetId,
+                deductAmount
+            };
             if (syncChannel) {
-                syncChannel.postMessage({
-                    type: 'STUDENT_SCORE_UPDATE',
-                    player: activeGame.players[studentSession.id],
-                    powerLog,
-                    stealTargetId,
-                    stolenAmount,
-                    deductTargetId,
-                    deductAmount
-                });
+                syncChannel.postMessage(updatePayload);
+            }
+            if (studentHostConn && studentHostConn.open) {
+                studentHostConn.send(updatePayload);
             }
         }
 
@@ -3380,62 +3512,79 @@
         }
 
         function executePowerActivation() {
-            if (!pendingPowerChoice) return;
-            const { powerId, targetId, targetName, amount } = pendingPowerChoice;
-            const pCfg = activeGame.settings.powers;
-            studentSession.powersUsed += 1;
-
-            let logText = '';
-            let applyFiftyFifty = false;
-
-            if (powerId === 'steal') {
-                studentSession.score += amount;
-                logText = `${studentSession.name} (${studentSession.questionCode}) STOLE ${amount} pts from ${targetName}!`;
-                syncStudentProgress(logText, targetId, amount, null, 0);
-                showToast(`Stole +${amount} points from ${targetName}!`, 'success');
-            } else if (powerId === 'deduct') {
-                logText = `${studentSession.name} (${studentSession.questionCode}) DEDUCTED ${amount} pts from ${targetName}!`;
-                syncStudentProgress(logText, null, 0, targetId, amount);
-                showToast(`Deducted -${amount} points from ${targetName}!`, 'success');
-            } else if (powerId === 'bonus') {
-                const bonus = pCfg.bonus.points || 100;
-                studentSession.score += bonus;
-                logText = `${studentSession.name} (${studentSession.questionCode}) used BONUS POINTS (+${bonus})!`;
-                syncStudentProgress(logText);
-                showToast(`+${bonus} Bonus Points added!`, 'success');
-            } else if (powerId === 'doublePoints') {
-                studentSession.doublePointsActive = true;
-                document.getElementById('stu-active-power-pill').classList.remove('hidden');
-                logText = `${studentSession.name} (${studentSession.questionCode}) flipped RARE DOUBLE POINTS (2X)!`;
-                syncStudentProgress(logText);
-                showToast('Rare Double Points (2X) active for your next question!', 'success');
-            } else if (powerId === 'fiftyFifty') {
-                applyFiftyFifty = true;
-                logText = `${studentSession.name} (${studentSession.questionCode}) used 50/50!`;
-                syncStudentProgress(logText);
-                showToast('50/50 applied to your next question!', 'success');
+            if (!pendingPowerChoice) {
+                const overlay = document.getElementById('stu-power-overlay');
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+                loadNextStudentQuestion();
+                return;
             }
+            try {
+                const { powerId, targetId, targetName, amount } = pendingPowerChoice;
+                const pCfg = activeGame?.settings?.powers || { bonus: { points: 100 } };
+                studentSession.powersUsed += 1;
 
-            updateStudentHUD();
-            pendingPowerChoice = null;
+                let logText = '';
+                let applyFiftyFifty = false;
 
-            const overlay = document.getElementById('stu-power-overlay');
-            overlay.classList.add('hidden');
-            overlay.classList.remove('flex');
+                if (powerId === 'steal') {
+                    studentSession.score += amount;
+                    logText = `${studentSession.name} (${studentSession.questionCode}) STOLE ${amount} pts from ${targetName}!`;
+                    syncStudentProgress(logText, targetId, amount, null, 0);
+                    showToast(`Stole +${amount} points from ${targetName}!`, 'success');
+                } else if (powerId === 'deduct') {
+                    logText = `${studentSession.name} (${studentSession.questionCode}) DEDUCTED ${amount} pts from ${targetName}!`;
+                    syncStudentProgress(logText, null, 0, targetId, amount);
+                    showToast(`Deducted -${amount} points from ${targetName}!`, 'success');
+                } else if (powerId === 'bonus') {
+                    const bonus = pCfg.bonus?.points || 100;
+                    studentSession.score += bonus;
+                    logText = `${studentSession.name} (${studentSession.questionCode}) used BONUS POINTS (+${bonus})!`;
+                    syncStudentProgress(logText);
+                    showToast(`+${bonus} Bonus Points added!`, 'success');
+                } else if (powerId === 'doublePoints') {
+                    studentSession.doublePointsActive = true;
+                    document.getElementById('stu-active-power-pill').classList.remove('hidden');
+                    logText = `${studentSession.name} (${studentSession.questionCode}) flipped RARE DOUBLE POINTS (2X)!`;
+                    syncStudentProgress(logText);
+                    showToast('Rare Double Points (2X) active for your next question!', 'success');
+                } else if (powerId === 'fiftyFifty') {
+                    applyFiftyFifty = true;
+                    logText = `${studentSession.name} (${studentSession.questionCode}) used 50/50!`;
+                    syncStudentProgress(logText);
+                    showToast('50/50 applied to your next question!', 'success');
+                }
 
-            loadNextStudentQuestion();
+                updateStudentHUD();
+                pendingPowerChoice = null;
 
-            if (applyFiftyFifty) {
-                // Remove two incorrect answer buttons from the newly loaded question
-                const wrongIndices = currentQuestionOptions
-                    .map((opt, idx) => (!opt.isCorrect ? idx : -1))
-                    .filter(idx => idx !== -1);
-                const toHide = shuffleArray(wrongIndices).slice(0, 2);
-                const buttons = document.querySelectorAll('#stu-options-grid .answer-btn');
-                toHide.forEach(idx => {
-                    buttons[idx].disabled = true;
-                    buttons[idx].classList.add('opacity-25', 'pointer-events-none');
-                });
+                const overlay = document.getElementById('stu-power-overlay');
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+
+                loadNextStudentQuestion();
+
+                if (applyFiftyFifty && Array.isArray(currentQuestionOptions)) {
+                    // Remove two incorrect answer buttons from the newly loaded question
+                    const wrongIndices = currentQuestionOptions
+                        .map((opt, idx) => (!opt.isCorrect ? idx : -1))
+                        .filter(idx => idx !== -1);
+                    const toHide = shuffleArray(wrongIndices).slice(0, 2);
+                    const buttons = document.querySelectorAll('#stu-options-grid .answer-btn');
+                    toHide.forEach(idx => {
+                        if (buttons[idx]) {
+                            buttons[idx].disabled = true;
+                            buttons[idx].classList.add('opacity-25', 'pointer-events-none');
+                        }
+                    });
+                }
+            } catch (err) {
+                console.error('Power activation recovery:', err);
+                pendingPowerChoice = null;
+                const overlay = document.getElementById('stu-power-overlay');
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+                loadNextStudentQuestion();
             }
         }
 
@@ -3606,26 +3755,46 @@
         // =====================================================================
         // 15. UTILITIES, SOUND EFFECTS (Tone.js) & MODALS
         // =====================================================================
+        function getCleanSynth() {
+            if (!uiSynth && typeof Tone !== 'undefined') {
+                uiSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'triangle' },
+                    envelope: {
+                        attack: 0.005,
+                        decay: 0.08,
+                        sustain: 0.0,
+                        release: 0.06
+                    }
+                }).toDestination();
+                uiSynth.volume.value = -14; // Soft, pleasant volume (not piercing)
+            }
+            return uiSynth;
+        }
+
         function playSound(type) {
             if (activeGame && activeGame.settings && activeGame.settings.sfx === false) return;
             if (typeof Tone === 'undefined') return;
             try {
                 if (Tone.context.state !== 'running') Tone.start();
-                const synth = new Tone.Synth().toDestination();
+                const synth = getCleanSynth();
+                if (!synth) return;
+                const now = Tone.now();
+                synth.releaseAll();
+
                 if (type === 'correct') {
-                    synth.triggerAttackRelease('C5', '16n');
-                    setTimeout(() => synth.triggerAttackRelease('G5', '8n'), 90);
+                    synth.triggerAttackRelease('C5', 0.07, now);
+                    synth.triggerAttackRelease('G5', 0.09, now + 0.08);
                 } else if (type === 'wrong') {
-                    synth.triggerAttackRelease('F3', '8n');
+                    synth.triggerAttackRelease('A3', 0.1, now);
                 } else if (type === 'power') {
-                    synth.triggerAttackRelease('E5', '16n');
-                    setTimeout(() => synth.triggerAttackRelease('G5', '16n'), 80);
-                    setTimeout(() => synth.triggerAttackRelease('C6', '8n'), 160);
+                    synth.triggerAttackRelease('E5', 0.06, now);
+                    synth.triggerAttackRelease('G5', 0.06, now + 0.07);
+                    synth.triggerAttackRelease('C6', 0.1, now + 0.14);
                 } else if (type === 'start' || type === 'victory') {
-                    synth.triggerAttackRelease('C5', '16n');
-                    setTimeout(() => synth.triggerAttackRelease('E5', '16n'), 100);
-                    setTimeout(() => synth.triggerAttackRelease('G5', '16n'), 200);
-                    setTimeout(() => synth.triggerAttackRelease('C6', '4n'), 300);
+                    synth.triggerAttackRelease('C5', 0.07, now);
+                    synth.triggerAttackRelease('E5', 0.07, now + 0.08);
+                    synth.triggerAttackRelease('G5', 0.07, now + 0.16);
+                    synth.triggerAttackRelease('C6', 0.14, now + 0.24);
                 }
             } catch (e) {
                 // Ignore audio autoplay block if user hasn't interacted yet
