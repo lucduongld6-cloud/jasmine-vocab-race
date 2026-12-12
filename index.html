@@ -197,7 +197,7 @@
                         <h1 class="font-display font-bold text-xl leading-tight tracking-wide text-white">JASMINE<br><span class="text-gold">VOCAB RACE</span></h1>
                     </div>
                 </div>
-                <button onclick="navigateTeacher('game-setup')" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-pink to-purple hover:from-pink/90 hover:to-purple/90 text-white font-display font-bold text-base tracking-wide shadow-lg btn-game flex items-center justify-center gap-2">
+                <button onclick="startGuidedRaceSetup()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-pink to-purple hover:from-pink/90 hover:to-purple/90 text-white font-display font-bold text-base tracking-wide shadow-lg btn-game flex items-center justify-center gap-2">
                     <i class="fa-solid fa-rocket"></i> START NEW RACE
                 </button>
             </div>
@@ -1435,39 +1435,17 @@
         }
 
         // =====================================================================
-        // CROSS-DEVICE REAL-TIME CLASSROOM NETWORK (PeerJS WebRTC)
-        // =====================================================================
-        function initTeacherHostPeer(roomId) {
-            if (typeof Peer === 'undefined') return;
-            if (peerInstance) {
-                try { peerInstance.destroy(); } catch (e) {}
-                hostConnections.clear();
-            }
-            const peerId = `jvr-host-${roomId.toLowerCase()}`;
-            peerInstance = new Peer(peerId, { debug: 0 });
-
-            peerInstance.on('open', () => {
-                console.log('Teacher Live Room Host active:', peerId);
-            });
-
-            peerInstance.on('connection', (conn) => {
-                hostConnections.set(conn.peer, conn);
-                conn.on('open', () => {
-                    if (activeGame) {
-                        conn.send({ type: 'WELCOME_GAME_DATA', game: activeGame });
-                    }
-                }, 3000);
-            });
-        }
-
-        // =====================================================================
-        // 2. INDEXEDDB PERSISTENT STORAGE LAYER
+        // INDEXEDDB PERSISTENCE LAYER
         // =====================================================================
         function initIndexedDB() {
             return new Promise((resolve) => {
+                if (!('indexedDB' in window)) {
+                    resolve(null);
+                    return;
+                }
                 const request = indexedDB.open('JasmineVocabRaceDB', 1);
-                request.onupgradeneeded = (e) => {
-                    const database = e.target.result;
+                request.onupgradeneeded = (event) => {
+                    const database = event.target.result;
                     if (!database.objectStoreNames.contains('questions')) {
                         database.createObjectStore('questions', { keyPath: 'id' });
                     }
@@ -1478,12 +1456,12 @@
                         database.createObjectStore('gameHistory', { keyPath: 'id' });
                     }
                 };
-                request.onsuccess = (e) => {
-                    db = e.target.result;
+                request.onsuccess = (event) => {
+                    db = event.target.result;
                     resolve(db);
                 };
                 request.onerror = () => {
-                    console.warn('IndexedDB unavailable, falling back to memory/localStorage.');
+                    console.warn('IndexedDB unavailable; falling back to memory/localStorage.');
                     resolve(null);
                 };
             });
@@ -1491,7 +1469,15 @@
 
         function dbGetAll(storeName) {
             return new Promise((resolve) => {
-                if (!db) return resolve([]);
+                if (!db) {
+                    try {
+                        const raw = localStorage.getItem(`jvr_${storeName}`);
+                        resolve(raw ? JSON.parse(raw) : []);
+                    } catch (e) {
+                        resolve([]);
+                    }
+                    return;
+                }
                 const tx = db.transaction(storeName, 'readonly');
                 const store = tx.objectStore(storeName);
                 const req = store.getAll();
@@ -1502,28 +1488,51 @@
 
         function dbPut(storeName, item) {
             return new Promise((resolve) => {
-                if (!db) return resolve();
+                if (!db) {
+                    dbGetAll(storeName).then((items) => {
+                        const idx = items.findIndex(x => x.id === item.id);
+                        if (idx >= 0) items[idx] = item;
+                        else items.push(item);
+                        localStorage.setItem(`jvr_${storeName}`, JSON.stringify(items));
+                        resolve();
+                    });
+                    return;
+                }
                 const tx = db.transaction(storeName, 'readwrite');
                 tx.objectStore(storeName).put(item);
                 tx.oncomplete = () => resolve();
+                tx.onerror = () => resolve();
             });
         }
 
         function dbDelete(storeName, id) {
             return new Promise((resolve) => {
-                if (!db) return resolve();
+                if (!db) {
+                    dbGetAll(storeName).then((items) => {
+                        const filtered = items.filter(x => x.id !== id);
+                        localStorage.setItem(`jvr_${storeName}`, JSON.stringify(filtered));
+                        resolve();
+                    });
+                    return;
+                }
                 const tx = db.transaction(storeName, 'readwrite');
                 tx.objectStore(storeName).delete(id);
                 tx.oncomplete = () => resolve();
+                tx.onerror = () => resolve();
             });
         }
 
         function dbClearStore(storeName) {
             return new Promise((resolve) => {
-                if (!db) return resolve();
+                if (!db) {
+                    localStorage.removeItem(`jvr_${storeName}`);
+                    resolve();
+                    return;
+                }
                 const tx = db.transaction(storeName, 'readwrite');
                 tx.objectStore(storeName).clear();
                 tx.oncomplete = () => resolve();
+                tx.onerror = () => resolve();
             });
         }
 
@@ -1534,87 +1543,13 @@
         }
 
         // =====================================================================
-        // 3. SAMPLE DATA SEEDER (GRADES 6-12 / CS1-PT3)
+        // TEACHER NAVIGATION & DASHBOARD UI
         // =====================================================================
-        async function seedSampleData(notify = true) {
-            const sampleSets = [
-                {
-                    id: 'set-cs1-u4',
-                    name: 'Grade 6 – Unit 4 Vocabulary',
-                    unit: 'Unit 4',
-                    codes: ['CS1'],
-                    createdAt: new Date().toISOString().split('T')[0]
-                },
-                {
-                    id: 'set-cs2-u4',
-                    name: 'Grade 7 – Unit 4 Vocabulary',
-                    unit: 'Unit 4',
-                    codes: ['CS2'],
-                    createdAt: new Date().toISOString().split('T')[0]
-                },
-                {
-                    id: 'set-cs3-u4',
-                    name: 'Grade 8 – Unit 4 Vocabulary',
-                    unit: 'Unit 4',
-                    codes: ['CS3'],
-                    createdAt: new Date().toISOString().split('T')[0]
-                },
-                {
-                    id: 'set-pt1-u1',
-                    name: 'Grade 10 – Unit 1 Family Life',
-                    unit: 'Unit 1',
-                    codes: ['PT1'],
-                    createdAt: new Date().toISOString().split('T')[0]
-                },
-                {
-                    id: 'set-pt3-u1',
-                    name: 'Grade 12 – Unit 1 Life Stories',
-                    unit: 'Unit 1',
-                    codes: ['PT3'],
-                    createdAt: new Date().toISOString().split('T')[0]
-                }
-            ];
-
-            const sampleQuestions = [
-                // CS1 (Grade 6 - Unit 4)
-                { id: 'q-101', setId: 'set-cs1-u4', questionCode: 'CS1', unit: 'Unit 4', question: 'What is a large building where historical objects are kept?', optionA: 'Museum', optionB: 'Stadium', optionC: 'Factory', optionD: 'Bakery', correctAnswer: 'A', explanation: 'A museum displays historical and cultural artifacts.' },
-                { id: 'q-102', setId: 'set-cs1-u4', questionCode: 'CS1', unit: 'Unit 4', question: 'Opposite of "noisy" is _____.', optionA: 'Crowded', optionB: 'Peaceful', optionC: 'Modern', optionD: 'Busy', correctAnswer: 'B', explanation: 'Peaceful means quiet and calm.' },
-                { id: 'q-103', setId: 'set-cs1-u4', questionCode: 'CS1', unit: 'Unit 4', question: 'Where do you go to catch a train?', optionA: 'Railway station', optionB: 'Post office', optionC: 'Art gallery', optionD: 'Square', correctAnswer: 'A', explanation: 'Trains arrive and depart at a railway station.' },
-                { id: 'q-104', setId: 'set-cs1-u4', questionCode: 'CS1', unit: 'Unit 4', question: 'What does "convenient" mean?', optionA: 'Useful and easy to use', optionB: 'Very expensive', optionC: 'Far away', optionD: 'Dangerous', correctAnswer: 'A', explanation: 'Convenient describes something suitable for your needs.' },
-
-                // CS2 (Grade 7 - Unit 4)
-                { id: 'q-201', setId: 'set-cs2-u4', questionCode: 'CS2', unit: 'Unit 4', question: 'A person who paints pictures is called an _____.', optionA: 'Artist', optionB: 'Actor', optionC: 'Author', optionD: 'Architect', correctAnswer: 'A', explanation: 'An artist creates paintings or drawings.' },
-                { id: 'q-202', setId: 'set-cs2-u4', questionCode: 'CS2', unit: 'Unit 4', question: 'Traditional Vietnamese water _____ is a famous folk art.', optionA: 'Puppetry', optionB: 'Sculpture', optionC: 'Origami', optionD: 'Pottery', correctAnswer: 'A', explanation: 'Water puppetry (Múa rối nước) is a traditional Vietnamese art.' },
-                { id: 'q-203', setId: 'set-cs2-u4', questionCode: 'CS2', unit: 'Unit 4', question: 'Which word means "a musical performance"?', optionA: 'Concert', optionB: 'Portrait', optionC: 'Exhibition', optionD: 'Gallery', correctAnswer: 'A', explanation: 'A concert is a live music performance.' },
-                { id: 'q-204', setId: 'set-cs2-u4', questionCode: 'CS2', unit: 'Unit 4', question: 'Someone who writes music is a _____.', optionA: 'Composer', optionB: 'Dancer', optionC: 'Poet', optionD: 'Photographer', correctAnswer: 'A', explanation: 'A composer writes musical compositions.' },
-
-                // CS3 (Grade 8 - Unit 4)
-                { id: 'q-301', setId: 'set-cs3-u4', questionCode: 'CS3', unit: 'Unit 4', question: 'Customary beliefs and social forms passed down through generations:', optionA: 'Tradition', optionB: 'Technology', optionC: 'Pollutant', optionD: 'Suburb', correctAnswer: 'A', explanation: 'Tradition refers to customs passed down over time.' },
-                { id: 'q-302', setId: 'set-cs3-u4', questionCode: 'CS3', unit: 'Unit 4', question: 'Ethnic _____ groups in Vietnam have rich cultural heritage.', optionA: 'Minority', optionB: 'Majority', optionC: 'Urban', optionD: 'Foreign', correctAnswer: 'A', explanation: 'Ethnic minority groups have distinct cultural traditions.' },
-                { id: 'q-303', setId: 'set-cs3-u4', questionCode: 'CS3', unit: 'Unit 4', question: 'A traditional house built on wooden posts above the ground:', optionA: 'Stilt house', optionB: 'Skyscraper', optionC: 'Apartment', optionD: 'Villa', correctAnswer: 'A', explanation: 'Stilt houses are common in mountainous regions.' },
-                { id: 'q-304', setId: 'set-cs3-u4', questionCode: 'CS3', unit: 'Unit 4', question: 'What does "diverse" mean?', optionA: 'Showing a great deal of variety', optionB: 'Identical', optionC: 'Simple', optionD: 'Outdated', correctAnswer: 'A', explanation: 'Diverse means varied and different.' },
-
-                // PT1 (Grade 10 - Unit 1)
-                { id: 'q-501', setId: 'set-pt1-u1', questionCode: 'PT1', unit: 'Unit 1', question: 'Who is the person who earns money to support a family?', optionA: 'Breadwinner', optionB: 'Homemaker', optionC: 'Dependant', optionD: 'Toddler', correctAnswer: 'A', explanation: 'A breadwinner provides financial support for the household.' },
-                { id: 'q-502', setId: 'set-pt1-u1', questionCode: 'PT1', unit: 'Unit 1', question: 'Routine household tasks like washing dishes and vacuuming:', optionA: 'Chores', optionB: 'Careers', optionC: 'Hobbies', optionD: 'Incomes', correctAnswer: 'A', explanation: 'Household chores are regular domestic duties.' },
-                { id: 'q-503', setId: 'set-pt1-u1', questionCode: 'PT1', unit: 'Unit 1', question: 'Sharing housework equally strengthens family _____.', optionA: 'Bonds', optionB: 'Debts', optionC: 'Conflicts', optionD: 'Burdens', correctAnswer: 'A', explanation: 'Family bonds are emotional connections between members.' },
-
-                // PT3 (Grade 12 - Unit 1)
-                { id: 'q-701', setId: 'set-pt3-u1', questionCode: 'PT3', unit: 'Unit 1', question: 'To admire someone deeply for their achievements or qualities:', optionA: 'Look up to', optionB: 'Look down on', optionC: 'Put up with', optionD: 'Run out of', correctAnswer: 'A', explanation: 'Look up to means to respect and admire.' },
-                { id: 'q-702', setId: 'set-pt3-u1', questionCode: 'PT3', unit: 'Unit 1', question: 'Having a strong desire to achieve success and power:', optionA: 'Ambitious', optionB: 'Complacent', optionC: 'Hesitant', optionD: 'Indifferent', correctAnswer: 'A', explanation: 'Ambitious describes someone determined to succeed.' },
-                { id: 'q-703', setId: 'set-pt3-u1', questionCode: 'PT3', unit: 'Unit 1', question: 'Overcoming severe obstacles with determination shows great _____.', optionA: 'Perseverance', optionB: 'Negligence', optionC: 'Fragility', optionD: 'Arrogance', correctAnswer: 'A', explanation: 'Perseverance is persistence despite difficulty.' }
-            ];
-
-            for (const s of sampleSets) await dbPut('questionSets', s);
-            for (const q of sampleQuestions) await dbPut('questions', q);
-            await loadAllDataFromDB();
-            refreshAllTeacherUI();
-            if (notify) showToast('Sample multi-grade sets (CS1, CS2, CS3, PT1, PT3) loaded!', 'success');
+        function toggleMobileSidebar() {
+            const sidebar = document.getElementById('teacher-sidebar');
+            sidebar.classList.toggle('-translate-x-full');
         }
 
-        // =====================================================================
-        // 4. TEACHER NAVIGATION & UI REFRESH
-        // =====================================================================
         function navigateTeacher(sectionId) {
             document.querySelectorAll('.teacher-section').forEach(sec => sec.classList.add('hidden'));
             const target = document.getElementById(`sec-${sectionId}`);
@@ -1622,118 +1557,116 @@
 
             document.querySelectorAll('.nav-item').forEach(btn => {
                 if (btn.dataset.nav === sectionId) {
-                    btn.classList.add('bg-white/15', 'text-white');
-                    btn.classList.remove('text-slate-300');
+                    btn.className = 'nav-item w-full flex items-center justify-between px-4 py-3 rounded-xl font-semibold text-sm transition text-white bg-white/15';
                 } else {
-                    btn.classList.remove('bg-white/15', 'text-white');
-                    btn.classList.add('text-slate-300');
+                    btn.className = 'nav-item w-full flex items-center justify-between px-4 py-3 rounded-xl font-semibold text-sm transition text-slate-300 hover:bg-white/10 hover:text-white';
                 }
             });
 
-            // Close mobile drawer if open
+            // Close mobile drawer after selection
             const sidebar = document.getElementById('teacher-sidebar');
-            if (!sidebar.classList.contains('-translate-x-full') && window.innerWidth < 768) {
+            if (sidebar && !sidebar.classList.contains('-translate-x-full') && window.innerWidth < 768) {
                 sidebar.classList.add('-translate-x-full');
             }
 
-            // Refresh section-specific data
+            if (sectionId === 'dashboard') refreshAllTeacherUI();
             if (sectionId === 'question-bank') renderQuestionBank();
-            if (sectionId === 'library') renderLibrary();
-            if (sectionId === 'game-setup') initRaceSetupWizard();
+            if (sectionId === 'library') renderLibrarySection();
+            if (sectionId === 'game-setup') {
+                renderWizardUnitCards();
+                if (!wizardSelectedUnit) goToSetupStep(1);
+            }
+            if (sectionId === 'live-games') updateLiveGameConsoleUI();
             if (sectionId === 'leaderboard') renderLeaderboard();
             if (sectionId === 'results') renderResultsSection();
         }
 
-        function toggleMobileSidebar() {
-            document.getElementById('teacher-sidebar').classList.toggle('-translate-x-full');
+        function startGuidedRaceSetup() {
+            wizardSelectedUnit = null;
+            wizardSelectedCodes.clear();
+            navigateTeacher('game-setup');
+            renderWizardUnitCards();
+            goToSetupStep(1);
+        }
+
+        function openStudentSimulator() {
+            const room = (activeGame && activeGame.status === 'LIVE') ? activeGame.id : 'DEMO';
+            const cleanBaseUrl = window.location.href.split('#')[0].split('?')[0];
+            window.open(`${cleanBaseUrl}#${room}`, '_blank');
         }
 
         function refreshAllTeacherUI() {
             document.getElementById('stat-total-questions').textContent = allQuestions.length;
-            document.getElementById('stat-total-sets').textContent = allQuestionSets.length;
+            const uniqueUnits = new Set(allQuestions.map(q => q.unit));
+            document.getElementById('stat-total-sets').textContent = Math.max(allQuestionSets.length, uniqueUnits.size);
             document.getElementById('stat-total-games').textContent = gameHistory.length;
             document.getElementById('stat-active-players').textContent = activeGame ? Object.keys(activeGame.players || {}).length : 0;
 
-            renderCodeDistributionGrid();
-            populateUnitFilterDropdown();
-            renderQuestionBank();
-            renderLibrary();
-            renderWizardUnitCards();
-            renderLeaderboard();
-            renderResultsSection();
-        }
-
-        function renderCodeDistributionGrid() {
-            const container = document.getElementById('code-distribution-grid');
-            container.innerHTML = Object.entries(GRADE_CODES).map(([code, meta]) => {
-                const count = allQuestions.filter(q => q.questionCode === code).length;
-                return `
-                    <div class="p-3.5 rounded-2xl border ${meta.color} flex flex-col justify-between">
-                        <div class="flex items-center justify-between">
-                            <span class="font-display font-bold text-lg">${code}</span>
-                            <span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-white/80">${count} Qs</span>
+            const grid = document.getElementById('code-distribution-grid');
+            if (grid) {
+                grid.innerHTML = Object.entries(GRADE_CODES).map(([code, meta]) => {
+                    const count = allQuestions.filter(q => q.questionCode === code).length;
+                    return `
+                        <div class="p-4 rounded-2xl border ${meta.color} flex flex-col justify-between">
+                            <div class="flex items-center justify-between">
+                                <span class="font-display font-bold text-base">${code}</span>
+                                <span class="text-xs font-extrabold">${meta.grade}</span>
+                            </div>
+                            <p class="text-2xl font-display font-bold mt-2">${count} <span class="text-xs font-normal opacity-80">Qs</span></p>
                         </div>
-                        <p class="text-xs font-bold mt-2">${meta.grade}</p>
-                        <p class="text-[11px] opacity-80">${meta.label}</p>
-                    </div>
-                `;
-            }).join('');
-        }
-
-        function populateUnitFilterDropdown() {
-            const units = [...new Set(allQuestions.map(q => q.unit).filter(Boolean))].sort();
-            const select = document.getElementById('qb-filter-unit');
-            const currentVal = select.value;
-            select.innerHTML = `<option value="ALL">All Units</option>` + units.map(u => `<option value="${u}">${u}</option>`).join('');
-            if (units.includes(currentVal)) select.value = currentVal;
+                    `;
+                }).join('');
+            }
         }
 
         // =====================================================================
-        // 5. QUESTION BANK & MANUAL CREATION
+        // QUESTION BANK, MANUAL CREATION, CSV IMPORT & UNIT LIBRARY
         // =====================================================================
         function renderQuestionBank() {
+            document.getElementById('qb-count').textContent = allQuestions.length;
             const search = (document.getElementById('qb-search')?.value || '').toLowerCase();
             const codeFilter = document.getElementById('qb-filter-code')?.value || 'ALL';
-            const unitFilter = document.getElementById('qb-filter-unit')?.value || 'ALL';
+            const unitSelect = document.getElementById('qb-filter-unit');
+            const currentUnitVal = unitSelect?.value || 'ALL';
+
+            const units = [...new Set(allQuestions.map(q => q.unit))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            if (unitSelect) {
+                unitSelect.innerHTML = `<option value="ALL">All Units</option>` + units.map(u => `<option value="${escapeHTML(u)}">${escapeHTML(u)}</option>`).join('');
+                unitSelect.value = units.includes(currentUnitVal) ? currentUnitVal : 'ALL';
+            }
 
             const filtered = allQuestions.filter(q => {
-                const matchesCode = codeFilter === 'ALL' || q.questionCode === codeFilter;
-                const matchesUnit = unitFilter === 'ALL' || q.unit === unitFilter;
-                const matchesSearch = !search ||
+                const matchCode = codeFilter === 'ALL' || q.questionCode === codeFilter;
+                const matchUnit = (unitSelect?.value || 'ALL') === 'ALL' || q.unit === unitSelect.value;
+                const matchSearch = !search ||
                     q.question.toLowerCase().includes(search) ||
                     q.optionA.toLowerCase().includes(search) ||
                     q.optionB.toLowerCase().includes(search) ||
                     q.optionC.toLowerCase().includes(search) ||
                     q.optionD.toLowerCase().includes(search);
-                return matchesCode && matchesUnit && matchesSearch;
+                return matchCode && matchUnit && matchSearch;
             });
 
-            document.getElementById('qb-count').textContent = filtered.length;
             const tbody = document.getElementById('qb-table-body');
-
             if (filtered.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400">No questions match your filters. Create questions or import a CSV!</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400">No matching questions found.</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = filtered.map(q => {
-                const badgeClass = GRADE_CODES[q.questionCode]?.color || 'bg-slate-100 text-slate-700';
-                const correctText = q['option' + q.correctAnswer] || q.correctAnswer;
-                return `
-                    <tr class="hover:bg-slate-50/80 transition">
-                        <td class="p-4"><span class="px-2.5 py-1 rounded-lg border text-xs font-bold ${badgeClass}">${q.questionCode}</span></td>
-                        <td class="p-4 font-semibold text-slate-600 whitespace-nowrap">${escapeHTML(q.unit)}</td>
-                        <td class="p-4 font-medium text-navy max-w-md">${escapeHTML(q.question)}</td>
-                        <td class="p-4"><span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">${q.correctAnswer}: ${escapeHTML(correctText)}</span></td>
-                        <td class="p-4 text-xs text-slate-500 max-w-xs truncate">A: ${escapeHTML(q.optionA)} | B: ${escapeHTML(q.optionB)} | C: ${escapeHTML(q.optionC)} | D: ${escapeHTML(q.optionD)}</td>
-                        <td class="p-4 text-right whitespace-nowrap space-x-1">
-                            <button onclick="editQuestion('${q.id}')" class="p-2 rounded-lg text-electric hover:bg-electric/10" title="Edit"><i class="fa-solid fa-pen"></i></button>
-                            <button onclick="duplicateQuestion('${q.id}')" class="p-2 rounded-lg text-purple hover:bg-purple/10" title="Duplicate"><i class="fa-solid fa-copy"></i></button>
-                            <button onclick="deleteQuestion('${q.id}')" class="p-2 rounded-lg text-rose-600 hover:bg-rose-100" title="Delete"><i class="fa-solid fa-trash"></i></button>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
+            tbody.innerHTML = filtered.map(q => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-4"><span class="px-2.5 py-1 rounded-lg bg-purple/10 text-purple text-xs font-bold">${q.questionCode}</span></td>
+                    <td class="p-4 font-semibold text-slate-600">${escapeHTML(q.unit)}</td>
+                    <td class="p-4 font-bold text-navy max-w-xs">${escapeHTML(q.question)}</td>
+                    <td class="p-4"><span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700 text-xs font-bold">${q.correctAnswer}: ${escapeHTML(q['option' + q.correctAnswer] || '')}</span></td>
+                    <td class="p-4 text-xs text-slate-500">A: ${escapeHTML(q.optionA)} | B: ${escapeHTML(q.optionB)} | C: ${escapeHTML(q.optionC)} | D: ${escapeHTML(q.optionD)}</td>
+                    <td class="p-4 text-right space-x-1 whitespace-nowrap">
+                        <button onclick="editQuestion('${q.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-electric hover:text-white text-slate-600 text-xs font-bold transition" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                        <button onclick="duplicateQuestion('${q.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-purple hover:text-white text-slate-600 text-xs font-bold transition" title="Duplicate"><i class="fa-solid fa-copy"></i></button>
+                        <button onclick="deleteQuestion('${q.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-600 hover:text-white text-slate-600 text-xs font-bold transition" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
         }
 
         function clearQuestionBankFilters() {
@@ -1743,70 +1676,51 @@
             renderQuestionBank();
         }
 
+        function resetQuestionForm() {
+            document.getElementById('q-edit-id').value = '';
+            document.getElementById('form-question-heading').textContent = 'Create New Question';
+            document.getElementById('manual-question-form').reset();
+            document.getElementById('q-unit').value = 'Unit 1';
+        }
+
         async function handleSaveManualQuestion(event) {
             event.preventDefault();
             const editId = document.getElementById('q-edit-id').value;
-            const questionCode = document.getElementById('q-code').value;
-            const unit = document.getElementById('q-unit').value.trim() || 'Unit 1';
-            const question = document.getElementById('q-text').value.trim();
-            const optionA = document.getElementById('q-optA').value.trim();
-            const optionB = document.getElementById('q-optB').value.trim();
-            const optionC = document.getElementById('q-optC').value.trim();
-            const optionD = document.getElementById('q-optD').value.trim();
-            const correctAnswer = document.querySelector('input[name="correctOptionRadio"]:checked').value;
-            const image = document.getElementById('q-image').value.trim();
-            const explanation = document.getElementById('q-explanation').value.trim();
+            const correctRadio = document.querySelector('input[name="correctOptionRadio"]:checked')?.value || 'A';
 
-            // Automatically find or create corresponding Unit + Grade Question Set in Library
-            const setId = await ensureQuestionSetExists(questionCode, unit);
-
-            const questionObj = {
-                id: editId || 'q-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-                setId,
-                questionCode,
-                unit,
-                question,
-                optionA,
-                optionB,
-                optionC,
-                optionD,
-                correctAnswer,
-                image,
-                explanation
+            const qObj = {
+                id: editId || ('q-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+                questionCode: document.getElementById('q-code').value,
+                unit: document.getElementById('q-unit').value.trim() || 'Unit 1',
+                type: document.getElementById('q-type').value,
+                question: document.getElementById('q-text').value.trim(),
+                optionA: document.getElementById('q-optA').value.trim(),
+                optionB: document.getElementById('q-optB').value.trim(),
+                optionC: document.getElementById('q-optC').value.trim(),
+                optionD: document.getElementById('q-optD').value.trim(),
+                correctAnswer: correctRadio,
+                image: document.getElementById('q-image').value.trim(),
+                explanation: document.getElementById('q-explanation').value.trim(),
+                createdAt: new Date().toISOString()
             };
 
-            await dbPut('questions', questionObj);
+            await dbPut('questions', qObj);
+            await syncUnitSetsFromQuestions();
             await loadAllDataFromDB();
             refreshAllTeacherUI();
             resetQuestionForm();
-            showToast(editId ? 'Question updated!' : 'Question saved to Question Bank & Library!', 'success');
-        }
-
-        async function ensureQuestionSetExists(questionCode, unit) {
-            const gradeName = GRADE_CODES[questionCode]?.grade || questionCode;
-            const expectedName = `${gradeName} – ${unit} Vocabulary`;
-            let existing = allQuestionSets.find(s => s.unit.toLowerCase() === unit.toLowerCase() && s.codes.includes(questionCode) && s.codes.length === 1);
-
-            if (!existing) {
-                existing = {
-                    id: `set-${questionCode.toLowerCase()}-${unit.toLowerCase().replace(/\s+/g, '')}-${Date.now()}`,
-                    name: expectedName,
-                    unit: unit,
-                    codes: [questionCode],
-                    createdAt: new Date().toISOString().split('T')[0]
-                };
-                await dbPut('questionSets', existing);
-                allQuestionSets.push(existing);
-            }
-            return existing.id;
+            showToast('Question saved to Question Bank & Library!', 'success');
         }
 
         function editQuestion(id) {
             const q = allQuestions.find(item => item.id === id);
             if (!q) return;
+            navigateTeacher('create-questions');
             document.getElementById('q-edit-id').value = q.id;
+            document.getElementById('form-question-heading').textContent = 'Edit Vocabulary Question';
             document.getElementById('q-code').value = q.questionCode;
             document.getElementById('q-unit').value = q.unit;
+            document.getElementById('q-type').value = q.type || 'vocab-to-def';
             document.getElementById('q-text').value = q.question;
             document.getElementById('q-optA').value = q.optionA;
             document.getElementById('q-optB').value = q.optionB;
@@ -1814,12 +1728,8 @@
             document.getElementById('q-optD').value = q.optionD;
             document.getElementById('q-image').value = q.image || '';
             document.getElementById('q-explanation').value = q.explanation || '';
-
             const radio = document.querySelector(`input[name="correctOptionRadio"][value="${q.correctAnswer}"]`);
             if (radio) radio.checked = true;
-
-            document.getElementById('form-question-heading').textContent = 'Edit Question';
-            navigateTeacher('create-questions');
         }
 
         async function duplicateQuestion(id) {
@@ -1828,247 +1738,35 @@
             const copy = {
                 ...q,
                 id: 'q-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-                question: q.question + ' (Copy)'
+                question: q.question + ' (Copy)',
+                createdAt: new Date().toISOString()
             };
             await dbPut('questions', copy);
+            await syncUnitSetsFromQuestions();
             await loadAllDataFromDB();
+            renderQuestionBank();
             refreshAllTeacherUI();
             showToast('Question duplicated!', 'info');
         }
 
         function deleteQuestion(id) {
-            openConfirmModal('Delete Question', 'Are you sure you want to delete this question from your Question Bank?', async () => {
+            openConfirmModal('Delete Question?', 'Are you sure you want to delete this question from the Question Bank?', async () => {
                 await dbDelete('questions', id);
+                await syncUnitSetsFromQuestions();
                 await loadAllDataFromDB();
+                renderQuestionBank();
                 refreshAllTeacherUI();
                 showToast('Question deleted.', 'info');
             });
         }
 
-        function resetQuestionForm() {
-            document.getElementById('manual-question-form').reset();
-            document.getElementById('q-edit-id').value = '';
-            document.getElementById('form-question-heading').textContent = 'Create New Question';
-        }
-
-        // =====================================================================
-        // 6. BULK CSV IMPORT & EXPORT
-        // =====================================================================
-        function downloadCSVTemplate() {
-            const headers = 'question,optionA,optionB,optionC,optionD,correctAnswer,questionCode,unit,explanation';
-            const rows = [
-                '"What is the synonym of \'enormous\'?","Huge","Tiny","Fragile","Ordinary","A","CS2","Unit 4","Enormous means very large in size."',
-                '"A renewable energy source from the sun is _____ power.","Solar","Coal","Nuclear","Fossil","A","CS4","Unit 4","Solar power harnesses energy from sunlight."',
-                '"To give up or stop trying is to _____.","Abandon","Persist","Achieve","Cultivate","A","PT2","Unit 2","Abandon means to cease supporting or looking after."'
-            ];
-            const csvContent = headers + '\n' + rows.join('\n');
-            triggerFileDownload(csvContent, 'jasmine_vocab_race_template.csv', 'text/csv;charset=utf-8;');
-            showToast('CSV Template downloaded!', 'success');
-        }
-
-        function handleCSVFileUpload(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                parseAndValidateCSV(e.target.result);
-            };
-            reader.readAsText(file);
-        }
-
-        function parseCSVLine(line) {
-            const result = [];
-            let current = '';
-            let inQuotes = false;
-            for (let i = 0; i < line.length; i++) {
-                const char = line[i];
-                if (char === '"') {
-                    if (inQuotes && line[i + 1] === '"') {
-                        current += '"';
-                        i++;
-                    } else {
-                        inQuotes = !inQuotes;
-                    }
-                } else if (char === ',' && !inQuotes) {
-                    result.push(current.trim());
-                    current = '';
-                } else {
-                    current += char;
-                }
-            }
-            result.push(current.trim());
-            return result;
-        }
-
-        function parseAndValidateCSV(csvText) {
-            const lines = csvText.split(/\r?\n/).filter(l => l.trim().length > 0);
-            if (lines.length < 2) {
-                showToast('CSV file appears empty or missing data rows.', 'error');
-                return;
-            }
-
-            const headerCols = parseCSVLine(lines[0]).map(h => h.toLowerCase());
-            const idx = {
-                question: headerCols.indexOf('question'),
-                optionA: headerCols.indexOf('optiona'),
-                optionB: headerCols.indexOf('optionb'),
-                optionC: headerCols.indexOf('optionc'),
-                optionD: headerCols.indexOf('optiond'),
-                correctAnswer: headerCols.indexOf('correctanswer'),
-                questionCode: headerCols.indexOf('questioncode'),
-                unit: headerCols.indexOf('unit'),
-                explanation: headerCols.indexOf('explanation')
-            };
-
-            if (idx.question === -1 || idx.optionA === -1 || idx.correctAnswer === -1 || idx.questionCode === -1) {
-                showToast('Invalid CSV headers! Download the template for exact column names.', 'error');
-                return;
-            }
-
-            pendingCSVRows = [];
-            for (let i = 1; i < lines.length; i++) {
-                const cols = parseCSVLine(lines[i]);
-                const row = {
-                    rowNum: i + 1,
-                    question: cols[idx.question] || '',
-                    optionA: cols[idx.optionA] || '',
-                    optionB: cols[idx.optionB] || '',
-                    optionC: cols[idx.optionC] || '',
-                    optionD: cols[idx.optionD] || '',
-                    correctAnswerRaw: (cols[idx.correctAnswer] || '').trim(),
-                    questionCode: (cols[idx.questionCode] || '').toUpperCase().trim(),
-                    unit: (cols[idx.unit] || 'Unit 1').trim(),
-                    explanation: idx.explanation !== -1 ? (cols[idx.explanation] || '') : ''
-                };
-                validateCSVRow(row);
-                pendingCSVRows.push(row);
-            }
-
-            renderCSVPreview();
-        }
-
-        function validateCSVRow(row) {
-            const errors = [];
-            if (!row.question) errors.push('Missing question');
-            if (!row.optionA || !row.optionB || !row.optionC || !row.optionD) errors.push('All 4 options required');
-            if (!GRADE_CODES[row.questionCode]) errors.push(`Invalid code (${row.questionCode})`);
-
-            // Normalize correctAnswer to A, B, C, or D
-            const upperAns = row.correctAnswerRaw.toUpperCase();
-            if (['A', 'B', 'C', 'D'].includes(upperAns)) {
-                row.correctAnswer = upperAns;
-            } else if (row.correctAnswerRaw.toLowerCase() === row.optionA.toLowerCase()) {
-                row.correctAnswer = 'A';
-            } else if (row.correctAnswerRaw.toLowerCase() === row.optionB.toLowerCase()) {
-                row.correctAnswer = 'B';
-            } else if (row.correctAnswerRaw.toLowerCase() === row.optionC.toLowerCase()) {
-                row.correctAnswer = 'C';
-            } else if (row.correctAnswerRaw.toLowerCase() === row.optionD.toLowerCase()) {
-                row.correctAnswer = 'D';
-            } else {
-                row.correctAnswer = '';
-                errors.push('Invalid correctAnswer');
-            }
-
-            row.isValid = errors.length === 0;
-            row.errorMsg = errors.join(', ');
-        }
-
-        function renderCSVPreview() {
-            const panel = document.getElementById('csv-preview-panel');
-            panel.classList.remove('hidden');
-
-            const validCount = pendingCSVRows.filter(r => r.isValid).length;
-            const invalidCount = pendingCSVRows.length - validCount;
-            document.getElementById('csv-validation-summary').innerHTML =
-                `<span class="text-emerald-600">${validCount} valid rows ready</span> • <span class="${invalidCount > 0 ? 'text-rose-600' : 'text-slate-400'}">${invalidCount} rows with errors</span>`;
-
-            const tbody = document.getElementById('csv-preview-body');
-            tbody.innerHTML = pendingCSVRows.map((r, index) => `
-                <tr class="${r.isValid ? 'bg-white' : 'bg-rose-50'}">
-                    <td class="p-2.5 font-bold whitespace-nowrap">
-                        ${r.isValid
-                            ? '<span class="text-emerald-600"><i class="fa-solid fa-circle-check"></i> Valid</span>'
-                            : `<span class="text-rose-600" title="${r.errorMsg}"><i class="fa-solid fa-triangle-exclamation"></i> ${r.errorMsg}</span>`}
-                    </td>
-                    <td class="p-2">
-                        <input type="text" value="${escapeHTML(r.questionCode)}" onchange="updateCSVRowField(${index}, 'questionCode', this.value)" class="w-16 px-2 py-1 border rounded font-bold uppercase">
-                    </td>
-                    <td class="p-2">
-                        <input type="text" value="${escapeHTML(r.unit)}" onchange="updateCSVRowField(${index}, 'unit', this.value)" class="w-20 px-2 py-1 border rounded">
-                    </td>
-                    <td class="p-2">
-                        <input type="text" value="${escapeHTML(r.question)}" onchange="updateCSVRowField(${index}, 'question', this.value)" class="w-56 px-2 py-1 border rounded">
-                    </td>
-                    <td class="p-2"><input type="text" value="${escapeHTML(r.optionA)}" onchange="updateCSVRowField(${index}, 'optionA', this.value)" class="w-28 px-2 py-1 border rounded"></td>
-                    <td class="p-2"><input type="text" value="${escapeHTML(r.optionB)}" onchange="updateCSVRowField(${index}, 'optionB', this.value)" class="w-28 px-2 py-1 border rounded"></td>
-                    <td class="p-2"><input type="text" value="${escapeHTML(r.optionC)}" onchange="updateCSVRowField(${index}, 'optionC', this.value)" class="w-28 px-2 py-1 border rounded"></td>
-                    <td class="p-2"><input type="text" value="${escapeHTML(r.optionD)}" onchange="updateCSVRowField(${index}, 'optionD', this.value)" class="w-28 px-2 py-1 border rounded"></td>
-                    <td class="p-2">
-                        <select onchange="updateCSVRowField(${index}, 'correctAnswerRaw', this.value)" class="px-2 py-1 border rounded font-bold">
-                            <option value="A" ${r.correctAnswer === 'A' ? 'selected' : ''}>A</option>
-                            <option value="B" ${r.correctAnswer === 'B' ? 'selected' : ''}>B</option>
-                            <option value="C" ${r.correctAnswer === 'C' ? 'selected' : ''}>C</option>
-                            <option value="D" ${r.correctAnswer === 'D' ? 'selected' : ''}>D</option>
-                            ${!r.correctAnswer ? '<option value="" selected>?</option>' : ''}
-                        </select>
-                    </td>
-                </tr>
-            `).join('');
-        }
-
-        function updateCSVRowField(index, field, value) {
-            pendingCSVRows[index][field] = field === 'questionCode' ? value.toUpperCase().trim() : value.trim();
-            validateCSVRow(pendingCSVRows[index]);
-            renderCSVPreview();
-        }
-
-        async function commitCSVImport() {
-            const validRows = pendingCSVRows.filter(r => r.isValid);
-            if (validRows.length === 0) {
-                showToast('No valid rows to import. Fix highlighted errors first.', 'error');
-                return;
-            }
-
-            for (const r of validRows) {
-                const setId = await ensureQuestionSetExists(r.questionCode, r.unit);
-                const qObj = {
-                    id: 'q-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
-                    setId,
-                    questionCode: r.questionCode,
-                    unit: r.unit,
-                    question: r.question,
-                    optionA: r.optionA,
-                    optionB: r.optionB,
-                    optionC: r.optionC,
-                    optionD: r.optionD,
-                    correctAnswer: r.correctAnswer,
-                    explanation: r.explanation
-                };
-                await dbPut('questions', qObj);
-            }
-
-            await loadAllDataFromDB();
-            refreshAllTeacherUI();
-            cancelCSVImport();
-            showToast(`Successfully imported ${validRows.length} questions into Question Bank & Library!`, 'success');
-            navigateTeacher('library');
-        }
-
-        function cancelCSVImport() {
-            pendingCSVRows = [];
-            document.getElementById('csv-preview-panel').classList.add('hidden');
-            document.getElementById('csv-file-input').value = '';
-        }
-
         function exportQuestionsToCSV() {
             if (allQuestions.length === 0) {
-                showToast('No questions available to export.', 'warning');
+                showToast('No questions to export.', 'warning');
                 return;
             }
-            const headers = 'question,optionA,optionB,optionC,optionD,correctAnswer,questionCode,unit,explanation';
-            const lines = allQuestions.map(q => [
+            const header = 'question,optionA,optionB,optionC,optionD,correctAnswer,questionCode,unit,explanation';
+            const rows = allQuestions.map(q => [
                 csvEscape(q.question),
                 csvEscape(q.optionA),
                 csvEscape(q.optionB),
@@ -2079,104 +1777,211 @@
                 csvEscape(q.unit),
                 csvEscape(q.explanation || '')
             ].join(','));
-            triggerFileDownload(headers + '\n' + lines.join('\n'), 'jasmine_vocab_question_bank.csv', 'text/csv;charset=utf-8;');
+            triggerFileDownload(header + '\n' + rows.join('\n'), 'JasmineVocabRace_QuestionBank.csv', 'text/csv;charset=utf-8;');
             showToast('Question Bank exported to CSV!', 'success');
         }
 
-        // =====================================================================
-        // 7. QUESTION LIBRARY (ORGANIZED BY UNIT)
-        // =====================================================================
-        function renderLibrary() {
-            const unitsSet = new Set(['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5', 'Unit 6']);
-            allQuestionSets.forEach(s => unitsSet.add(s.unit));
-            const units = Array.from(unitsSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        function downloadCSVTemplate() {
+            const sample = [
+                'question,optionA,optionB,optionC,optionD,correctAnswer,questionCode,unit,explanation',
+                '"Someone who writes music is a _______.",Dancer,Photographer,Composer,Poet,C,CS2,Unit 4,"A composer writes music."',
+                '"Protecting natural resources for the future is called _______.",Sustainable,Polluted,Temporary,Careless,A,PT1,Unit 1,"Sustainable means able to continue without harming the environment."'
+            ].join('\n');
+            triggerFileDownload(sample, 'JasmineVocabRace_Template.csv', 'text/csv;charset=utf-8;');
+            showToast('CSV Template downloaded!', 'success');
+        }
 
-            if (!units.includes(selectedLibraryUnit) && units.length > 0) {
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (ch === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else {
+                    current += ch;
+                }
+            }
+            result.push(current.trim());
+            return result;
+        }
+
+        function handleCSVFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const lines = e.target.result.split(/\r?\n/).filter(l => l.trim().length > 0);
+                if (lines.length < 2) {
+                    showToast('CSV file must include a header row and at least one question.', 'error');
+                    return;
+                }
+                pendingCSVRows = lines.slice(1).map((line, idx) => {
+                    const cols = parseCSVLine(line);
+                    const [question = '', optionA = '', optionB = '', optionC = '', optionD = '', rawAns = '', rawCode = 'CS1', unit = 'Unit 1', explanation = ''] = cols;
+                    const code = rawCode.toUpperCase().trim();
+                    let correctAnswer = rawAns.toUpperCase().trim();
+                    if (!['A', 'B', 'C', 'D'].includes(correctAnswer)) {
+                        if (rawAns.trim().toLowerCase() === optionA.toLowerCase()) correctAnswer = 'A';
+                        else if (rawAns.trim().toLowerCase() === optionB.toLowerCase()) correctAnswer = 'B';
+                        else if (rawAns.trim().toLowerCase() === optionC.toLowerCase()) correctAnswer = 'C';
+                        else if (rawAns.trim().toLowerCase() === optionD.toLowerCase()) correctAnswer = 'D';
+                    }
+                    const valid = Boolean(question && optionA && optionB && optionC && optionD && ['A', 'B', 'C', 'D'].includes(correctAnswer) && GRADE_CODES[code]);
+                    return { idx, question, optionA, optionB, optionC, optionD, correctAnswer, questionCode: code, unit: unit || 'Unit 1', explanation, valid };
+                });
+                renderCSVPreview();
+            };
+            reader.readAsText(file);
+        }
+
+        function renderCSVPreview() {
+            const panel = document.getElementById('csv-preview-panel');
+            panel.classList.remove('hidden');
+            const validCount = pendingCSVRows.filter(r => r.valid).length;
+            document.getElementById('csv-validation-summary').textContent = `${validCount} valid rows ready • ${pendingCSVRows.length - validCount} rows need attention`;
+
+            document.getElementById('csv-preview-body').innerHTML = pendingCSVRows.map((r, i) => `
+                <tr class="${r.valid ? 'bg-white' : 'bg-rose-50'}">
+                    <td class="p-2 font-bold ${r.valid ? 'text-emerald-600' : 'text-rose-600'}">${r.valid ? 'OK' : 'Invalid'}</td>
+                    <td class="p-2 font-bold">${escapeHTML(r.questionCode)}</td>
+                    <td class="p-2">${escapeHTML(r.unit)}</td>
+                    <td class="p-2"><input value="${escapeHTML(r.question)}" onchange="updateCSVRow(${i}, 'question', this.value)" class="w-full px-2 py-1 border rounded"></td>
+                    <td class="p-2"><input value="${escapeHTML(r.optionA)}" onchange="updateCSVRow(${i}, 'optionA', this.value)" class="w-24 px-2 py-1 border rounded"></td>
+                    <td class="p-2"><input value="${escapeHTML(r.optionB)}" onchange="updateCSVRow(${i}, 'optionB', this.value)" class="w-24 px-2 py-1 border rounded"></td>
+                    <td class="p-2"><input value="${escapeHTML(r.optionC)}" onchange="updateCSVRow(${i}, 'optionC', this.value)" class="w-24 px-2 py-1 border rounded"></td>
+                    <td class="p-2"><input value="${escapeHTML(r.optionD)}" onchange="updateCSVRow(${i}, 'optionD', this.value)" class="w-24 px-2 py-1 border rounded"></td>
+                    <td class="p-2 font-bold">${escapeHTML(r.correctAnswer)}</td>
+                </tr>
+            `).join('');
+        }
+
+        function updateCSVRow(index, field, value) {
+            const r = pendingCSVRows[index];
+            if (!r) return;
+            r[field] = value.trim();
+            r.valid = Boolean(r.question && r.optionA && r.optionB && r.optionC && r.optionD && ['A', 'B', 'C', 'D'].includes(r.correctAnswer) && GRADE_CODES[r.questionCode]);
+            renderCSVPreview();
+        }
+
+        function cancelCSVImport() {
+            pendingCSVRows = [];
+            document.getElementById('csv-preview-panel').classList.add('hidden');
+            document.getElementById('csv-file-input').value = '';
+        }
+
+        async function commitCSVImport() {
+            const validRows = pendingCSVRows.filter(r => r.valid);
+            if (validRows.length === 0) {
+                showToast('No valid rows to import.', 'error');
+                return;
+            }
+            for (const r of validRows) {
+                await dbPut('questions', {
+                    id: 'q-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                    question: r.question,
+                    optionA: r.optionA,
+                    optionB: r.optionB,
+                    optionC: r.optionC,
+                    optionD: r.optionD,
+                    correctAnswer: r.correctAnswer,
+                    questionCode: r.questionCode,
+                    unit: r.unit,
+                    explanation: r.explanation,
+                    createdAt: new Date().toISOString()
+                });
+            }
+            await syncUnitSetsFromQuestions();
+            await loadAllDataFromDB();
+            refreshAllTeacherUI();
+            cancelCSVImport();
+            showToast(`Successfully imported ${validRows.length} questions!`, 'success');
+        }
+
+        async function syncUnitSetsFromQuestions() {
+            const currentQs = await dbGetAll('questions');
+            const grouped = new Map();
+            currentQs.forEach(q => {
+                const key = `${q.unit}__${q.questionCode}`;
+                if (!grouped.has(key)) {
+                    grouped.set(key, {
+                        id: `set-${q.unit.replace(/\s+/g, '-')}-${q.questionCode}`,
+                        name: `${GRADE_CODES[q.questionCode]?.grade || q.questionCode} – ${q.unit} Vocabulary`,
+                        unit: q.unit,
+                        codes: [q.questionCode],
+                        questionCount: 0,
+                        createdAt: new Date().toISOString()
+                    });
+                }
+                grouped.get(key).questionCount += 1;
+            });
+
+            await dbClearStore('questionSets');
+            for (const setObj of grouped.values()) {
+                await dbPut('questionSets', setObj);
+            }
+        }
+
+        function renderLibrarySection() {
+            const units = [...new Set(allQuestionSets.map(s => s.unit))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            if (units.length > 0 && !units.includes(selectedLibraryUnit)) {
                 selectedLibraryUnit = units[0];
             }
 
-            // Render Unit Tabs
             const tabsEl = document.getElementById('library-unit-tabs');
-            tabsEl.innerHTML = units.map(u => {
-                const count = allQuestionSets.filter(s => s.unit === u).length;
-                const active = u === selectedLibraryUnit;
-                return `
-                    <button onclick="selectLibraryUnit('${escapeHTML(u)}')" class="px-5 py-2.5 rounded-2xl font-bold text-sm transition flex items-center gap-2 ${active ? 'bg-navy text-white shadow-md' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}">
-                        <span>${escapeHTML(u)}</span>
-                        <span class="px-2 py-0.5 rounded-full text-xs ${active ? 'bg-gold text-navy' : 'bg-slate-100 text-slate-500'}">${count}</span>
-                    </button>
-                `;
-            }).join('');
+            tabsEl.innerHTML = units.map(u => `
+                <button onclick="selectLibraryUnitTab('${escapeHTML(u)}')" class="px-4 py-2.5 rounded-xl font-bold text-xs transition ${u === selectedLibraryUnit ? 'bg-navy text-gold shadow' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'}">
+                    ${escapeHTML(u)}
+                </button>
+            `).join('');
 
-            // Render Question Sets inside active Unit
-            const setsInUnit = allQuestionSets.filter(s => s.unit === selectedLibraryUnit);
             const container = document.getElementById('library-sets-container');
-
+            const setsInUnit = allQuestionSets.filter(s => s.unit === selectedLibraryUnit);
             if (setsInUnit.length === 0) {
-                container.innerHTML = `
-                    <div class="col-span-full bg-white p-10 rounded-3xl border border-slate-200 text-center space-y-3">
-                        <p class="text-slate-500 font-medium">No saved question sets inside <strong>${escapeHTML(selectedLibraryUnit)}</strong> yet.</p>
-                        <button onclick="navigateTeacher('create-questions')" class="px-4 py-2 rounded-xl bg-purple text-white text-xs font-bold">
-                            + Add Questions to ${escapeHTML(selectedLibraryUnit)}
-                        </button>
+                container.innerHTML = `<div class="col-span-full bg-white p-8 rounded-3xl text-center text-slate-400">No question sets in ${escapeHTML(selectedLibraryUnit)} yet.</div>`;
+                return;
+            }
+
+            container.innerHTML = setsInUnit.map(s => {
+                const checked = selectedLibrarySetIds.has(s.id);
+                return `
+                    <div class="bg-white p-5 rounded-3xl shadow-sm border-2 transition ${checked ? 'border-purple bg-purple/5' : 'border-slate-200/70'} flex flex-col justify-between gap-4">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="px-2.5 py-0.5 rounded-lg bg-purple/10 text-purple text-xs font-bold">${s.codes.join(', ')}</span>
+                                <h3 class="font-bold text-navy text-base mt-2">${escapeHTML(s.name)}</h3>
+                                <p class="text-xs text-slate-500 mt-1">${s.questionCount} questions • ${escapeHTML(s.unit)}</p>
+                            </div>
+                            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleLibrarySetSelection('${s.id}')" class="w-5 h-5 accent-purple cursor-pointer">
+                        </div>
+                        <div class="flex items-center justify-between pt-3 border-t border-slate-100 text-xs">
+                            <button onclick="previewLibrarySet('${s.unit}', '${s.codes[0]}')" class="font-bold text-electric hover:underline">Preview Questions</button>
+                            <button onclick="deleteLibrarySet('${s.unit}', '${s.codes[0]}')" class="font-bold text-rose-500 hover:underline">Delete Set</button>
+                        </div>
                     </div>
                 `;
-            } else {
-                container.innerHTML = setsInUnit.map(set => {
-                    const setQuestions = allQuestions.filter(q => q.setId === set.id || (q.unit === set.unit && set.codes.includes(q.questionCode)));
-                    const isChecked = selectedLibrarySetIds.has(set.id);
-                    const codeBadges = set.codes.map(c => `<span class="px-2 py-0.5 rounded-md border text-[11px] font-bold ${GRADE_CODES[c]?.color || ''}">${c}</span>`).join(' ');
-
-                    return `
-                        <div class="bg-white p-5 rounded-3xl shadow-sm border-2 transition ${isChecked ? 'border-purple bg-purple/[0.02]' : 'border-slate-200/80'} flex flex-col justify-between gap-4">
-                            <div>
-                                <div class="flex items-start justify-between gap-3">
-                                    <label class="flex items-start gap-3 cursor-pointer">
-                                        <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleLibrarySetSelection('${set.id}')" class="mt-1 w-5 h-5 accent-purple rounded cursor-pointer">
-                                        <div>
-                                            <h4 class="font-bold text-navy text-base leading-snug">${escapeHTML(set.name)}</h4>
-                                            <p class="text-xs text-slate-400 mt-0.5">${escapeHTML(set.unit)} • Created ${set.createdAt || 'Today'}</p>
-                                        </div>
-                                    </label>
-                                </div>
-                                <div class="flex flex-wrap items-center gap-2 mt-4">
-                                    ${codeBadges}
-                                    <span class="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">${setQuestions.length} Questions</span>
-                                </div>
-                            </div>
-
-                            <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold">
-                                <button onclick="previewLibrarySet('${set.id}')" class="text-electric hover:underline flex items-center gap-1">
-                                    <i class="fa-solid fa-eye"></i> Preview
-                                </button>
-                                <div class="space-x-3">
-                                    <button onclick="editLibrarySetQuestions('${set.id}')" class="text-slate-600 hover:text-navy">
-                                        <i class="fa-solid fa-pen"></i> Edit
-                                    </button>
-                                    <button onclick="deleteLibrarySet('${set.id}')" class="text-rose-500 hover:text-rose-700">
-                                        <i class="fa-solid fa-trash"></i> Delete
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-                }).join('');
-            }
+            }).join('');
             updateLibrarySelectionCounter();
         }
 
-        function selectLibraryUnit(unit) {
+        function selectLibraryUnitTab(unit) {
             selectedLibraryUnit = unit;
-            renderLibrary();
+            renderLibrarySection();
         }
 
         function toggleLibrarySetSelection(setId) {
-            if (selectedLibrarySetIds.has(setId)) {
-                selectedLibrarySetIds.delete(setId);
-            } else {
-                selectedLibrarySetIds.add(setId);
-            }
-            renderLibrary();
+            if (selectedLibrarySetIds.has(setId)) selectedLibrarySetIds.delete(setId);
+            else selectedLibrarySetIds.add(setId);
+            renderLibrarySection();
         }
 
         function updateLibrarySelectionCounter() {
@@ -2185,54 +1990,163 @@
             document.getElementById('btn-play-selected-sets').disabled = count === 0;
         }
 
-        function playSelectedLibrarySets() {
-            if (selectedLibrarySetIds.size === 0) return;
-            const chosenSets = allQuestionSets.filter(s => selectedLibrarySetIds.has(s.id));
-            wizardSelectedUnit = chosenSets[0]?.unit || 'Unit 1';
-            wizardSelectedCodes = new Set(chosenSets.flatMap(s => s.codes));
-            navigateTeacher('game-setup');
-            goToSetupStep(3);
-            showToast(`${wizardSelectedUnit} (${[...wizardSelectedCodes].join(', ')}) ready! Configure rules and Launch.`, 'success');
-        }
-
-        function previewLibrarySet(setId) {
-            const set = allQuestionSets.find(s => s.id === setId);
-            if (!set) return;
-            document.getElementById('qb-filter-unit').value = set.unit;
-            document.getElementById('qb-filter-code').value = set.codes[0] || 'ALL';
+        function previewLibrarySet(unit, code) {
             navigateTeacher('question-bank');
+            document.getElementById('qb-filter-code').value = code;
+            document.getElementById('qb-filter-unit').value = unit;
+            renderQuestionBank();
         }
 
-        function editLibrarySetQuestions(setId) {
-            previewLibrarySet(setId);
-        }
-
-        function deleteLibrarySet(setId) {
-            openConfirmModal('Delete Question Set', 'Delete this question set from the Library? Questions inside will also be removed.', async () => {
-                await dbDelete('questionSets', setId);
-                const toDelete = allQuestions.filter(q => q.setId === setId);
+        function deleteLibrarySet(unit, code) {
+            openConfirmModal(`Delete ${code} Set in ${unit}?`, 'This will remove all questions belonging to this grade code in this unit.', async () => {
+                const toDelete = allQuestions.filter(q => q.unit === unit && q.questionCode === code);
                 for (const q of toDelete) await dbDelete('questions', q.id);
-                selectedLibrarySetIds.delete(setId);
+                await syncUnitSetsFromQuestions();
                 await loadAllDataFromDB();
+                renderLibrarySection();
                 refreshAllTeacherUI();
-                showToast('Question set removed.', 'info');
+                showToast('Set deleted from Library.', 'info');
             });
         }
 
-        // =====================================================================
-        // 8. 3-STEP GAME SETUP WIZARD & PUBLISHING
-        // =====================================================================
-        function startGuidedRaceSetup() {
-            wizardSelectedUnit = null;
-            wizardSelectedCodes.clear();
+        function playSelectedLibrarySets() {
+            const chosenSets = allQuestionSets.filter(s => selectedLibrarySetIds.has(s.id));
+            if (chosenSets.length === 0) return;
+            wizardSelectedUnit = chosenSets[0].unit;
+            wizardSelectedCodes = new Set(chosenSets.flatMap(s => s.codes));
             navigateTeacher('game-setup');
-            goToSetupStep(1);
+            document.getElementById('cfg-title').value = `${wizardSelectedUnit} – Jasmine Vocab Race`;
+            goToSetupStep(3);
         }
 
-        function initRaceSetupWizard() {
-            renderWizardUnitCards();
-            if (!wizardSelectedUnit) {
-                goToSetupStep(1);
+        async function seedSampleData(notify = true) {
+            const sampleQuestions = [
+                { questionCode: 'CS1', unit: 'Unit 1', question: 'What do you use to listen to audio from a computer?', optionA: 'Speakers', optionB: 'Keyboard', optionC: 'Mouse', optionD: 'Printer', correctAnswer: 'A', explanation: 'Speakers play audio from a computer.' },
+                { questionCode: 'CS1', unit: 'Unit 1', question: 'My brother is very _______; he always helps everyone.', optionA: 'Helpful', optionB: 'Lazy', optionC: 'Shy', optionD: 'Boring', correctAnswer: 'A', explanation: 'Helpful means willing to help other people.' },
+                { questionCode: 'CS2', unit: 'Unit 4', question: 'Someone who writes music is a _______.', optionA: 'Dancer', optionB: 'Photographer', optionC: 'Composer', optionD: 'Poet', correctAnswer: 'C', explanation: 'A composer creates and writes music.' },
+                { questionCode: 'CS2', unit: 'Unit 4', question: 'Water puppetry is a traditional _______ form in Vietnam.', optionA: 'Art', optionB: 'Sport', optionC: 'Science', optionD: 'Subject', correctAnswer: 'A', explanation: 'Water puppetry is a famous traditional art form.' },
+                { questionCode: 'CS3', unit: 'Unit 1', question: 'Doing DIY projects helps teenagers develop their _______.', optionA: 'Creativity', optionB: 'Pollution', optionC: 'Traffic', optionD: 'Laziness', correctAnswer: 'A', explanation: 'DIY stands for Do-It-Yourself and boosts creativity.' },
+                { questionCode: 'CS4', unit: 'Unit 1', question: 'Artisans in Bat Trang village make beautiful _______ products.', optionA: 'Pottery', optionB: 'Silk', optionC: 'Conical hat', optionD: 'Lacquerware', correctAnswer: 'A', explanation: 'Bat Trang is famous for traditional ceramic pottery.' },
+                { questionCode: 'PT1', unit: 'Unit 1', question: 'Sharing household chores equally creates family _______.', optionA: 'Harmony', optionB: 'Conflict', optionC: 'Burden', optionD: 'Stress', correctAnswer: 'A', explanation: 'Family harmony means peaceful cooperation at home.' },
+                { questionCode: 'PT2', unit: 'Unit 1', question: 'A balanced diet and regular exercise promote _______.', optionA: 'Longevity', optionB: 'Illness', optionC: 'Fatigue', optionD: 'Stress', correctAnswer: 'A', explanation: 'Longevity means a long and healthy life.' },
+                { questionCode: 'PT3', unit: 'Unit 1', question: 'Overcoming adversity requires strong _______ and determination.', optionA: 'Resilience', optionB: 'Hesitation', optionC: 'Neglect', optionD: 'Apathy', correctAnswer: 'A', explanation: 'Resilience is the capacity to recover quickly from difficulties.' }
+            ];
+
+            for (const item of sampleQuestions) {
+                await dbPut('questions', {
+                    id: 'q-sample-' + Math.random().toString(36).slice(2, 9),
+                    ...item,
+                    createdAt: new Date().toISOString()
+                });
+            }
+            await syncUnitSetsFromQuestions();
+            await loadAllDataFromDB();
+            refreshAllTeacherUI();
+            if (notify) showToast('Sample multi-grade vocabulary sets loaded!', 'success');
+        }
+
+        // =====================================================================
+        // CROSS-DEVICE REAL-TIME CLASSROOM NETWORK (PeerJS WebRTC)
+        // =====================================================================
+        function isWebSocketAllowedEnvironment() {
+            try {
+                // Sandboxed iframes (like Canvas preview) block outbound WebSockets
+                if (window.self !== window.top && window.location.protocol === 'about:') return false;
+                if (window.location.hostname.includes('usercontent.goog') || window.location.hostname.includes('webcontainer')) return false;
+                return typeof Peer !== 'undefined';
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function initTeacherHostPeer(roomId) {
+            if (!isWebSocketAllowedEnvironment()) return;
+            try {
+                if (peerInstance) {
+                    try { peerInstance.destroy(); } catch (e) {}
+                    hostConnections.clear();
+                }
+                const peerId = `jvr-host-${roomId.toLowerCase()}`;
+                peerInstance = new Peer(peerId, { debug: 0 });
+
+                peerInstance.on('open', () => {
+                    console.log('Teacher Live Room Host active:', peerId);
+                });
+
+                peerInstance.on('connection', (conn) => {
+                    hostConnections.set(conn.peer, conn);
+                    conn.on('open', () => {
+                        if (activeGame) {
+                            conn.send({ type: 'WELCOME_GAME_DATA', game: activeGame });
+                        }
+                    });
+                    conn.on('data', (payload) => {
+                        handleSyncMessage(payload);
+                    });
+                    conn.on('close', () => {
+                        hostConnections.delete(conn.peer);
+                    });
+                });
+
+                peerInstance.on('error', (err) => {
+                    console.warn('PeerJS Host notice:', err.type);
+                });
+            } catch (err) {
+                console.warn('WebRTC disabled in sandboxed preview; using BroadcastChannel local sync.');
+            }
+        }
+
+        function broadcastToStudentPeers(payload) {
+            if (!hostConnections || hostConnections.size === 0) return;
+            hostConnections.forEach((conn) => {
+                if (conn && conn.open) {
+                    try {
+                        conn.send(payload);
+                    } catch (e) {}
+                }
+            });
+        }
+
+        function connectStudentToTeacherHost(roomId) {
+            if (!isWebSocketAllowedEnvironment() || !roomId || roomId === 'DEMO') return;
+            try {
+                if (peerInstance) {
+                    try { peerInstance.destroy(); } catch (e) {}
+                }
+                peerInstance = new Peer(undefined, { debug: 0 });
+                peerInstance.on('open', () => {
+                    const hostId = `jvr-host-${roomId.toLowerCase()}`;
+                    studentHostConn = peerInstance.connect(hostId, { reliable: true });
+
+                    studentHostConn.on('open', () => {
+                        showToast(`Connected to Room ${roomId}!`, 'success');
+                        if (studentSession && activeGame?.players?.[studentSession.id]) {
+                            studentHostConn.send({
+                                type: 'STUDENT_JOIN',
+                                player: activeGame.players[studentSession.id]
+                            });
+                        }
+                    });
+
+                    studentHostConn.on('data', (payload) => {
+                        if (payload && (payload.type === 'WELCOME_GAME_DATA' || payload.type === 'GAME_STATE_SYNC') && payload.game) {
+                            activeGame = payload.game;
+                            localStorage.setItem('jvr_active_game', JSON.stringify(activeGame));
+                            onGameStateUpdated();
+                        }
+                    });
+
+                    studentHostConn.on('close', () => {
+                        setTimeout(() => {
+                            if (activeGame?.status !== 'ENDED') connectStudentToTeacherHost(roomId);
+                        }, 3000);
+                    });
+                });
+                peerInstance.on('error', (err) => {
+                    console.warn('PeerJS Student notice:', err.type);
+                });
+            } catch (err) {
+                console.warn('WebRTC disabled in sandboxed preview; using BroadcastChannel local sync.');
             }
         }
 
