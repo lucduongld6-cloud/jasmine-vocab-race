@@ -84,6 +84,32 @@
         .power-card:hover {
             transform: translateY(-10px) scale(1.03);
         }
+        /* 3D Flip Card Mystery Styling */
+        .flip-card {
+            perspective: 1000px;
+            min-height: 230px;
+        }
+        .flip-card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 230px;
+            transition: transform 0.65s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-style: preserve-3d;
+        }
+        .flip-card.is-flipped .flip-card-inner {
+            transform: rotateY(180deg);
+        }
+        .flip-card-front, .flip-card-back {
+            position: absolute;
+            inset: 0;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            border-radius: 1.5rem;
+        }
+        .flip-card-back {
+            transform: rotateY(180deg);
+        }
         /* Podium Glows */
         .rank-1-glow {
             box-shadow: 0 0 25px rgba(251, 191, 36, 0.55);
@@ -528,8 +554,18 @@
                                 </div>
                                 <input type="checkbox" id="cfg-p-bonus" checked class="w-4 h-4 accent-amber-600">
                             </div>
+                            <div class="p-3 rounded-2xl bg-orange-50 border border-orange-200 flex items-center justify-between">
+                                <div>
+                                    <span class="font-bold text-sm text-orange-800"><i class="fa-solid fa-bomb mr-1"></i> DEDUCT RIVAL</span>
+                                    <span class="ml-2 text-xs text-orange-700">-<input type="number" id="cfg-p-deduct-val" value="100" min="20" step="10" class="w-16 px-1 py-0.5 rounded border border-orange-300 bg-white font-bold text-center"> pts</span>
+                                </div>
+                                <input type="checkbox" id="cfg-p-deduct" checked class="w-4 h-4 accent-orange-600">
+                            </div>
                             <div class="p-3 rounded-2xl bg-purple/5 border border-purple/20 flex items-center justify-between">
-                                <span class="font-bold text-sm text-purple"><i class="fa-solid fa-angles-up mr-1"></i> DOUBLE POINTS (2X next Q)</span>
+                                <div>
+                                    <span class="font-bold text-sm text-purple"><i class="fa-solid fa-angles-up mr-1"></i> DOUBLE POINTS (2X)</span>
+                                    <span class="ml-1.5 px-2 py-0.5 rounded-full bg-purple/15 text-purple text-[10px] font-extrabold uppercase">Rare (15%)</span>
+                                </div>
                                 <input type="checkbox" id="cfg-p-double" checked class="w-4 h-4 accent-purple">
                             </div>
                         </div>
@@ -1195,19 +1231,19 @@
             <div class="max-w-3xl w-full text-center space-y-6 my-auto animate-pop">
                 <div class="space-y-2">
                     <span class="px-4 py-1.5 rounded-full bg-gold text-navy font-display font-bold text-xs uppercase tracking-wider shadow">Streak Unlocked!</span>
-                    <h2 class="text-3xl sm:text-4xl font-display font-bold text-white">CHOOSE A POWER CARD!</h2>
-                    <p class="text-sm text-blue-200">Select one special ability to boost your score or sabotage a rival!</p>
+                    <h2 id="stu-power-heading" class="text-3xl sm:text-4xl font-display font-bold text-white">TAP A MYSTERY CARD TO FLIP!</h2>
+                    <p id="stu-power-subtext" class="text-sm text-blue-200">Pick 1 hidden card to reveal your special Power Card!</p>
                 </div>
 
                 <!-- Power Cards Grid -->
-                <div id="stu-power-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <!-- Rendered dynamically based on teacher's enabled Powers -->
+                <div id="stu-power-cards-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <!-- Rendered dynamically as face-down flip cards -->
                 </div>
 
-                <!-- Steal Target Selection Panel (Shown when STEAL is chosen) -->
+                <!-- Steal / Deduct Target Selection Panel -->
                 <div id="stu-steal-target-panel" class="hidden bg-white text-slate-900 rounded-3xl p-6 max-w-lg mx-auto text-left space-y-4 shadow-2xl">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                        <h3 class="font-display font-bold text-xl text-rose-600"><i class="fa-solid fa-mask"></i> Select a Player to Steal From</h3>
+                        <h3 id="stu-target-panel-title" class="font-display font-bold text-xl text-rose-600"><i class="fa-solid fa-mask"></i> Select a Player to Steal From</h3>
                         <button onclick="cancelStealSelection()" class="text-xs font-bold text-slate-400 hover:text-slate-600">Back</button>
                     </div>
                     <div id="stu-steal-targets-list" class="space-y-2 max-h-60 overflow-y-auto"></div>
@@ -2362,6 +2398,10 @@
                             enabled: document.getElementById('cfg-p-bonus').checked,
                             points: parseInt(document.getElementById('cfg-p-bonus-val').value, 10) || 100
                         },
+                        deduct: {
+                            enabled: document.getElementById('cfg-p-deduct').checked,
+                            points: parseInt(document.getElementById('cfg-p-deduct-val').value, 10) || 100
+                        },
                         doublePoints: {
                             enabled: document.getElementById('cfg-p-double').checked
                         }
@@ -2404,6 +2444,9 @@
                 if (data.stealTargetId && activeGame.players[data.stealTargetId]) {
                     activeGame.players[data.stealTargetId].score = Math.max(0, activeGame.players[data.stealTargetId].score - data.stolenAmount);
                 }
+                if (data.deductTargetId && activeGame.players[data.deductTargetId]) {
+                    activeGame.players[data.deductTargetId].score = Math.max(0, activeGame.players[data.deductTargetId].score - data.deductAmount);
+                }
                 persistAndBroadcastGame();
                 onGameStateUpdated();
             }
@@ -2416,13 +2459,13 @@
                 document.getElementById('stat-active-players').textContent = activeGame ? Object.keys(activeGame.players || {}).length : 0;
             }
             if (studentSession && activeGame) {
-                // Check if another student stole points from this student!
+                // Check if another student stole or deducted points from this student!
                 const syncedMe = activeGame.players[studentSession.id];
                 if (syncedMe && syncedMe.score < studentSession.score) {
                     const lost = studentSession.score - syncedMe.score;
                     studentSession.score = syncedMe.score;
                     document.getElementById('stu-hud-score').textContent = studentSession.score;
-                    showToast(`Oh no! Another racer stole ${lost} points from you!`, 'warning');
+                    showToast(`Watch out! A rival took or deducted ${lost} points from you!`, 'warning');
                 }
                 if (activeGame.status === 'ENDED') {
                     finishStudentGame();
@@ -2853,6 +2896,7 @@
                             steal: { enabled: true, percent: 20 },
                             fiftyFifty: { enabled: true },
                             bonus: { enabled: true, points: 100 },
+                            deduct: { enabled: true, points: 100 },
                             doublePoints: { enabled: true }
                         }
                     },
@@ -2954,105 +2998,109 @@
                 if (questionTimeRemaining <= 0) {
                     clearInterval(questionTimerInterval);
                     if (!isAnsweringLocked) {
-                        handleStudentTimeout();
+                        submitStudentAnswer(-1); // Time expired -> treated as incorrect
                     }
                 }
             }, 200);
         }
 
-        function handleStudentTimeout() {
-            isAnsweringLocked = true;
-            studentSession.streak = 0;
-            studentSession.wrongCount += 1;
-            updateStudentHUD();
-            showAnswerFeedback(false, 0, 'Time ran out! Streak reset to 0.');
-        }
-
-        function submitStudentAnswer(optionIndex) {
-            if (isAnsweringLocked || activeGame?.status === 'ENDED') return;
+        function submitStudentAnswer(selectedIndex) {
+            if (isAnsweringLocked || !studentSession || activeGame?.status === 'ENDED') return;
             isAnsweringLocked = true;
             if (questionTimerInterval) clearInterval(questionTimerInterval);
 
-            const chosen = currentQuestionOptions[optionIndex];
-            const isCorrect = chosen && chosen.isCorrect;
-            const settings = activeGame.settings;
+            const chosen = selectedIndex >= 0 ? currentQuestionOptions[selectedIndex] : null;
+            const isCorrect = chosen ? chosen.isCorrect : false;
+            const correctOption = currentQuestionOptions.find(o => o.isCorrect);
 
-            let deltaPoints = 0;
+            let pointsDelta = 0;
             if (isCorrect) {
-                let earned = settings.pointsPerCorrect || 100;
+                playSound('correct');
+                let earned = activeGame.settings.pointsPerCorrect || 100;
                 if (studentSession.doublePointsActive) {
                     earned *= 2;
                     studentSession.doublePointsActive = false;
                     document.getElementById('stu-active-power-pill').classList.add('hidden');
                 }
-                deltaPoints = earned;
+                pointsDelta = earned;
                 studentSession.score += earned;
                 studentSession.correctCount += 1;
                 studentSession.streak += 1;
                 studentSession.bestStreak = Math.max(studentSession.bestStreak, studentSession.streak);
-                playSound('correct');
             } else {
-                const penalty = settings.wrongPenalty || 0;
-                deltaPoints = -penalty;
+                playSound('wrong');
+                const penalty = activeGame.settings.wrongPenalty || 0;
+                pointsDelta = -penalty;
                 studentSession.score = Math.max(0, studentSession.score - penalty);
                 studentSession.wrongCount += 1;
                 studentSession.streak = 0;
-                playSound('wrong');
             }
 
             updateStudentHUD();
             syncStudentProgress();
 
-            const correctOptObj = currentQuestionOptions.find(o => o.isCorrect);
-            const fallbackExpl = isCorrect
-                ? (currentStudentQuestion.explanation || 'Awesome job! Keep your streak going!')
-                : `Correct answer: ${correctOptObj?.text}. ${currentStudentQuestion.explanation || ''}`;
+            const streakTarget = activeGame.settings.streakRequired || 3;
+            const unlockedPower = isCorrect && studentSession.streak > 0 && (studentSession.streak % streakTarget === 0);
 
-            showAnswerFeedback(isCorrect, deltaPoints, fallbackExpl);
-        }
-
-        function showAnswerFeedback(isCorrect, deltaPoints, explanation) {
-            const overlay = document.getElementById('stu-feedback-overlay');
-            const icon = document.getElementById('stu-fb-icon');
-            const title = document.getElementById('stu-fb-title');
-            const pts = document.getElementById('stu-fb-points');
-            const expl = document.getElementById('stu-fb-explanation');
-
-            icon.className = `w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl text-white shadow-lg ${isCorrect ? 'bg-emerald-500' : 'bg-rose-500'}`;
-            icon.innerHTML = isCorrect ? '<i class="fa-solid fa-check"></i>' : '<i class="fa-solid fa-xmark"></i>';
-            title.className = `text-3xl font-display font-bold ${isCorrect ? 'text-emerald-600' : 'text-rose-600'}`;
-            title.textContent = isCorrect ? 'CORRECT!' : 'INCORRECT!';
-            pts.textContent = deltaPoints > 0 ? `+${deltaPoints} Points` : (deltaPoints < 0 ? `${deltaPoints} Points` : 'Streak Reset to 0');
-            expl.textContent = explanation;
-
-            overlay.classList.remove('hidden');
-            overlay.classList.add('flex');
-
-            const delay = activeGame.settings.showFeedback !== false ? 1400 : 600;
-            setTimeout(() => {
-                overlay.classList.add('hidden');
-                overlay.classList.remove('flex');
-
-                // Check if streak threshold unlocked a Power Card!
-                const streakTarget = activeGame.settings.streakRequired || 3;
-                if (isCorrect && studentSession.streak > 0 && studentSession.streak % streakTarget === 0) {
+            showAnswerFeedback(isCorrect, pointsDelta, correctOption?.text || '', currentStudentQuestion.explanation, () => {
+                if (unlockedPower) {
                     openPowerSelectionScreen();
                 } else {
                     loadNextStudentQuestion();
                 }
+            });
+        }
+
+        function showAnswerFeedback(isCorrect, pointsDelta, correctText, explanation, onDone) {
+            if (activeGame.settings.showFeedback === false) {
+                onDone();
+                return;
+            }
+
+            const overlay = document.getElementById('stu-feedback-overlay');
+            const icon = document.getElementById('stu-fb-icon');
+            const title = document.getElementById('stu-fb-title');
+            const pts = document.getElementById('stu-fb-points');
+            const exp = document.getElementById('stu-fb-explanation');
+
+            if (isCorrect) {
+                icon.className = 'w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl text-white bg-emerald-500 shadow-lg';
+                icon.innerHTML = '<i class="fa-solid fa-check"></i>';
+                title.className = 'text-3xl font-display font-bold text-emerald-600';
+                title.textContent = 'CORRECT!';
+                pts.textContent = `+${pointsDelta} Points`;
+            } else {
+                icon.className = 'w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl text-white bg-rose-500 shadow-lg';
+                icon.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+                title.className = 'text-3xl font-display font-bold text-rose-600';
+                title.textContent = 'INCORRECT!';
+                pts.textContent = pointsDelta < 0 ? `${pointsDelta} Points` : `Correct Answer: ${correctText}`;
+            }
+
+            exp.textContent = explanation || `Correct Answer: ${correctText}`;
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+
+            const delay = activeGame.settings.speed === 'fast' ? 900 : activeGame.settings.speed === 'relaxed' ? 1800 : 1250;
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+                onDone();
             }, delay);
         }
 
         function updateStudentHUD() {
+            if (!studentSession) return;
             document.getElementById('stu-hud-score').textContent = studentSession.score;
             document.getElementById('stu-hud-streak').textContent = studentSession.streak;
-            const target = activeGame.settings.streakRequired || 3;
-            const progressMod = studentSession.streak % target;
-            const pct = (studentSession.streak > 0 && progressMod === 0) ? 100 : (progressMod / target) * 100;
-            document.getElementById('stu-streak-bar').style.width = pct + '%';
+
+            const target = activeGame?.settings?.streakRequired || 3;
+            const modStreak = studentSession.streak % target;
+            const pct = (studentSession.streak > 0 && modStreak === 0) ? 100 : Math.round((modStreak / target) * 100);
+            document.getElementById('stu-streak-bar').style.width = `${pct}%`;
         }
 
-        function syncStudentProgress(powerLog = null, stealTargetId = null, stolenAmount = 0) {
+        function syncStudentProgress(powerLog = null, stealTargetId = null, stolenAmount = 0, deductTargetId = null, deductAmount = 0) {
             if (!activeGame || !studentSession) return;
             activeGame.players[studentSession.id] = { ...studentSession };
             if (powerLog) {
@@ -3062,6 +3110,9 @@
             if (stealTargetId && activeGame.players[stealTargetId]) {
                 activeGame.players[stealTargetId].score = Math.max(0, activeGame.players[stealTargetId].score - stolenAmount);
             }
+            if (deductTargetId && activeGame.players[deductTargetId]) {
+                activeGame.players[deductTargetId].score = Math.max(0, activeGame.players[deductTargetId].score - deductAmount);
+            }
             persistAndBroadcastGame();
             if (syncChannel) {
                 syncChannel.postMessage({
@@ -3069,77 +3120,130 @@
                     player: activeGame.players[studentSession.id],
                     powerLog,
                     stealTargetId,
-                    stolenAmount
+                    stolenAmount,
+                    deductTargetId,
+                    deductAmount
                 });
             }
         }
 
         // =====================================================================
-        // 12. POWER CARD SYSTEM (STEAL, 50/50, BONUS, DOUBLE POINTS)
+        // 12. MYSTERY FLIP POWER CARD SYSTEM (STEAL, 50/50, BONUS, DEDUCT, RARE 2X)
         // =====================================================================
+        let mysteryDeckCards = [];
+        let hasFlippedMysteryCard = false;
+
         function openPowerSelectionScreen() {
             const pCfg = activeGame.settings.powers;
-            const cards = [];
+            const commonPool = [];
 
             if (pCfg.steal?.enabled) {
-                cards.push({
+                commonPool.push({
                     id: 'steal',
                     name: 'STEAL',
-                    desc: `Steal ${pCfg.steal.percent}% of another racer's current score!`,
+                    rarity: 'Common',
+                    desc: `Steal ${pCfg.steal.percent}% of a rival's current score!`,
                     icon: 'fa-mask',
                     gradient: 'from-rose-500 to-pink'
                 });
             }
             if (pCfg.fiftyFifty?.enabled) {
-                cards.push({
+                commonPool.push({
                     id: 'fiftyFifty',
                     name: '50 / 50',
-                    desc: 'Eliminate 2 wrong answers on your next question!',
+                    rarity: 'Common',
+                    desc: 'Remove 2 wrong answers on your next question!',
                     icon: 'fa-scissors',
                     gradient: 'from-sky-500 to-electric'
                 });
             }
             if (pCfg.bonus?.enabled) {
-                cards.push({
+                commonPool.push({
                     id: 'bonus',
                     name: 'BONUS POINTS',
+                    rarity: 'Common',
                     desc: `Immediately gain +${pCfg.bonus.points} bonus points!`,
                     icon: 'fa-coins',
                     gradient: 'from-amber-400 to-orange-500'
                 });
             }
-            if (pCfg.doublePoints?.enabled) {
-                cards.push({
-                    id: 'doublePoints',
-                    name: 'DOUBLE POINTS',
-                    desc: 'Earn 2X points on your next correct answer!',
-                    icon: 'fa-angles-up',
-                    gradient: 'from-purple to-indigo-600'
+            if (pCfg.deduct?.enabled) {
+                commonPool.push({
+                    id: 'deduct',
+                    name: 'DEDUCT RIVAL',
+                    rarity: 'Sabotage',
+                    desc: `Deduct -${pCfg.deduct.points} points from a chosen rival!`,
+                    icon: 'fa-bomb',
+                    gradient: 'from-orange-600 to-red-700'
                 });
             }
 
-            if (cards.length === 0) {
+            const doubleCard = pCfg.doublePoints?.enabled ? {
+                id: 'doublePoints',
+                name: 'DOUBLE POINTS',
+                rarity: 'LEGENDARY (RARE)',
+                desc: 'Earn 2X points on your next correct answer!',
+                icon: 'fa-angles-up',
+                gradient: 'from-purple via-fuchsia-600 to-indigo-700'
+            } : null;
+
+            if (commonPool.length === 0 && !doubleCard) {
                 loadNextStudentQuestion();
                 return;
             }
 
+            // Build 4 hidden mystery cards: Double Points (2X) is RARE (~15% chance per card slot, max 1 in deck)
+            mysteryDeckCards = [];
+            let doubleIncluded = false;
+            const shuffledCommon = shuffleArray([...commonPool]);
+
+            for (let i = 0; i < 4; i++) {
+                if (doubleCard && !doubleIncluded && Math.random() < 0.15) {
+                    mysteryDeckCards.push({ ...doubleCard });
+                    doubleIncluded = true;
+                } else if (shuffledCommon.length > 0) {
+                    mysteryDeckCards.push({ ...shuffledCommon[i % shuffledCommon.length] });
+                } else if (doubleCard) {
+                    mysteryDeckCards.push({ ...doubleCard });
+                }
+            }
+            mysteryDeckCards = shuffleArray(mysteryDeckCards);
+            hasFlippedMysteryCard = false;
+
             playSound('power');
+            document.getElementById('stu-power-heading').textContent = 'TAP A MYSTERY CARD TO FLIP!';
+            document.getElementById('stu-power-subtext').textContent = 'Pick 1 hidden card to reveal your Power Card (Rare 2X hidden inside!)';
             document.getElementById('stu-steal-target-panel').classList.add('hidden');
             document.getElementById('stu-power-confirm-panel').classList.add('hidden');
+
             const grid = document.getElementById('stu-power-cards-grid');
             grid.classList.remove('hidden');
 
-            grid.innerHTML = cards.map(c => `
-                <button onclick="selectPowerCard('${c.id}')" class="power-card bg-gradient-to-br ${c.gradient} p-6 rounded-3xl text-white text-center shadow-2xl border-2 border-white/25 flex flex-col items-center justify-between gap-4">
-                    <div class="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center text-3xl shadow-inner">
-                        <i class="fa-solid ${c.icon}"></i>
+            grid.innerHTML = mysteryDeckCards.map((c, idx) => `
+                <div id="mystery-card-${idx}" onclick="flipMysteryPowerCard(${idx})" class="flip-card cursor-pointer select-none">
+                    <div class="flip-card-inner">
+                        <!-- FACE DOWN: HIDDEN MYSTERY BACK -->
+                        <div class="flip-card-front bg-gradient-to-br from-indigo-600 via-purple to-pink p-5 flex flex-col items-center justify-between text-white border-4 border-gold/60 shadow-2xl hover:scale-[1.03] transition-transform">
+                            <span class="px-2.5 py-0.5 rounded-full bg-black/25 text-[10px] font-extrabold uppercase tracking-widest text-gold">Mystery #${idx + 1}</span>
+                            <div class="w-16 h-16 rounded-2xl bg-white/15 border-2 border-white/30 flex items-center justify-center text-4xl font-display font-bold text-gold shadow-inner animate-float">
+                                ?
+                            </div>
+                            <span class="text-xs font-display font-bold tracking-wider uppercase text-white/95">Tap to Flip</span>
+                        </div>
+
+                        <!-- FACE UP: REVEALED POWER CARD -->
+                        <div class="flip-card-back bg-gradient-to-br ${c.gradient} p-5 text-white text-center shadow-2xl border-2 ${c.id === 'doublePoints' ? 'border-gold ring-4 ring-gold/50' : 'border-white/30'} flex flex-col items-center justify-between gap-2">
+                            <span class="px-2.5 py-0.5 rounded-full ${c.id === 'doublePoints' ? 'bg-gold text-navy' : 'bg-black/25 text-white'} text-[10px] font-extrabold uppercase">${c.rarity}</span>
+                            <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center text-2xl shadow-inner">
+                                <i class="fa-solid ${c.icon}"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-display font-bold text-lg leading-tight">${c.name}</h3>
+                                <p class="text-[11px] text-white/90 mt-1 leading-snug">${c.desc}</p>
+                            </div>
+                        </div>
                     </div>
-                    <div>
-                        <h3 class="font-display font-bold text-xl tracking-wide">${c.name}</h3>
-                        <p class="text-xs text-white/90 mt-1.5 leading-relaxed">${c.desc}</p>
-                    </div>
-                    <span class="px-4 py-1.5 rounded-xl bg-black/25 text-xs font-bold uppercase">Select</span>
-                </button>
+                </div>
             `).join('');
 
             const overlay = document.getElementById('stu-power-overlay');
@@ -3147,17 +3251,50 @@
             overlay.classList.add('flex');
         }
 
+        function flipMysteryPowerCard(cardIndex) {
+            if (hasFlippedMysteryCard) return;
+            hasFlippedMysteryCard = true;
+
+            const chosenCard = mysteryDeckCards[cardIndex];
+            const cardEl = document.getElementById(`mystery-card-${cardIndex}`);
+            if (cardEl) cardEl.classList.add('is-flipped');
+
+            // Dim the other 3 unpicked cards so student cannot flip another
+            mysteryDeckCards.forEach((_, idx) => {
+                if (idx !== cardIndex) {
+                    const otherEl = document.getElementById(`mystery-card-${idx}`);
+                    if (otherEl) otherEl.classList.add('opacity-40', 'pointer-events-none');
+                }
+            });
+
+            playSound(chosenCard.id === 'doublePoints' ? 'victory' : 'power');
+            document.getElementById('stu-power-heading').textContent = `YOU FLIPPED: ${chosenCard.name}!`;
+            document.getElementById('stu-power-subtext').textContent = chosenCard.desc;
+
+            // Proceed to target selection or confirmation after the flip animation finishes
+            setTimeout(() => {
+                selectPowerCard(chosenCard.id);
+            }, 850);
+        }
+
         function selectPowerCard(powerId) {
             pendingPowerChoice = { powerId };
             const pCfg = activeGame.settings.powers;
 
-            if (powerId === 'steal') {
+            if (powerId === 'steal' || powerId === 'deduct') {
                 const eligibleTargets = Object.values(activeGame.players || {})
                     .filter(p => p.id !== studentSession.id && p.score > 0)
                     .sort((a, b) => b.score - a.score);
 
                 if (eligibleTargets.length === 0) {
-                    showToast('No rivals have points to steal yet! Choose another Power.', 'warning');
+                    showToast('No rivals have points yet! Enjoy +50 consolation points instead.', 'info');
+                    studentSession.score += 50;
+                    updateStudentHUD();
+                    syncStudentProgress(`${studentSession.name} (${studentSession.questionCode}) gained +50 pts (no targets available)`);
+                    const overlay = document.getElementById('stu-power-overlay');
+                    overlay.classList.add('hidden');
+                    overlay.classList.remove('flex');
+                    loadNextStudentQuestion();
                     return;
                 }
 
@@ -3165,18 +3302,28 @@
                 const stealPanel = document.getElementById('stu-steal-target-panel');
                 stealPanel.classList.remove('hidden');
 
-                const pct = pCfg.steal.percent || 20;
+                const isSteal = powerId === 'steal';
+                document.getElementById('stu-target-panel-title').innerHTML = isSteal
+                    ? '<i class="fa-solid fa-mask"></i> Select a Rival to Steal From'
+                    : '<i class="fa-solid fa-bomb"></i> Select a Rival to Deduct Points';
+
+                const pct = pCfg.steal?.percent || 20;
+                const flatDeduct = pCfg.deduct?.points || 100;
+
                 document.getElementById('stu-steal-targets-list').innerHTML = eligibleTargets.map(t => {
-                    const stealAmt = Math.floor(t.score * (pct / 100));
+                    const amt = isSteal
+                        ? Math.floor(t.score * (pct / 100))
+                        : Math.min(t.score, flatDeduct);
+                    const badgeLabel = isSteal ? `Steal +${amt}` : `Deduct -${amt}`;
                     return `
-                        <button onclick="confirmStealTarget('${t.id}', '${escapeHTML(t.name)}', ${stealAmt})" class="w-full p-3.5 rounded-2xl border-2 border-slate-200 hover:border-rose-500 flex items-center justify-between transition">
+                        <button onclick="confirmTargetAction('${powerId}', '${t.id}', '${escapeHTML(t.name)}', ${amt})" class="w-full p-3.5 rounded-2xl border-2 border-slate-200 hover:border-rose-500 flex items-center justify-between transition">
                             <div>
                                 <span class="font-bold text-navy">${escapeHTML(t.name)}</span>
                                 <span class="ml-2 text-xs px-2 py-0.5 rounded bg-slate-100 font-bold text-slate-600">${t.questionCode}</span>
                                 <p class="text-xs text-slate-500">Current Score: ${t.score}</p>
                             </div>
                             <span class="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-700 font-display font-bold text-sm">
-                                Steal +${stealAmt}
+                                ${badgeLabel}
                             </span>
                         </button>
                     `;
@@ -3199,21 +3346,26 @@
                 titleEl.textContent = 'Activate 50/50 Elimination?';
                 descEl.textContent = 'Two incorrect options will be removed from your upcoming question.';
             } else if (powerId === 'doublePoints') {
-                titleEl.textContent = 'Activate Double Points (2X)?';
+                titleEl.textContent = 'Activate Rare Double Points (2X)?';
                 descEl.textContent = 'Your next correct answer will award double points!';
             }
 
             document.getElementById('stu-power-confirm-btn').onclick = () => executePowerActivation();
         }
 
-        function confirmStealTarget(targetId, targetName, stealAmt) {
-            pendingPowerChoice = { powerId: 'steal', targetId, targetName, stealAmt };
+        function confirmTargetAction(powerId, targetId, targetName, amount) {
+            pendingPowerChoice = { powerId, targetId, targetName, amount };
             document.getElementById('stu-steal-target-panel').classList.add('hidden');
             const confirmPanel = document.getElementById('stu-power-confirm-panel');
             confirmPanel.classList.remove('hidden');
 
-            document.getElementById('stu-power-confirm-title').textContent = `Steal ${stealAmt} Points from ${targetName}?`;
-            document.getElementById('stu-power-confirm-desc').textContent = `${stealAmt} points will be deducted from ${targetName} and added directly to your score!`;
+            if (powerId === 'steal') {
+                document.getElementById('stu-power-confirm-title').textContent = `Steal ${amount} Points from ${targetName}?`;
+                document.getElementById('stu-power-confirm-desc').textContent = `${amount} points will be deducted from ${targetName} and added directly to your score!`;
+            } else {
+                document.getElementById('stu-power-confirm-title').textContent = `Deduct ${amount} Points from ${targetName}?`;
+                document.getElementById('stu-power-confirm-desc').textContent = `${targetName} will lose ${amount} points on the leaderboard!`;
+            }
             document.getElementById('stu-power-confirm-btn').onclick = () => executePowerActivation();
         }
 
@@ -3229,7 +3381,7 @@
 
         function executePowerActivation() {
             if (!pendingPowerChoice) return;
-            const { powerId, targetId, targetName, stealAmt } = pendingPowerChoice;
+            const { powerId, targetId, targetName, amount } = pendingPowerChoice;
             const pCfg = activeGame.settings.powers;
             studentSession.powersUsed += 1;
 
@@ -3237,10 +3389,14 @@
             let applyFiftyFifty = false;
 
             if (powerId === 'steal') {
-                studentSession.score += stealAmt;
-                logText = `${studentSession.name} (${studentSession.questionCode}) STOLE ${stealAmt} pts from ${targetName}!`;
-                syncStudentProgress(logText, targetId, stealAmt);
-                showToast(`Stole +${stealAmt} points from ${targetName}!`, 'success');
+                studentSession.score += amount;
+                logText = `${studentSession.name} (${studentSession.questionCode}) STOLE ${amount} pts from ${targetName}!`;
+                syncStudentProgress(logText, targetId, amount, null, 0);
+                showToast(`Stole +${amount} points from ${targetName}!`, 'success');
+            } else if (powerId === 'deduct') {
+                logText = `${studentSession.name} (${studentSession.questionCode}) DEDUCTED ${amount} pts from ${targetName}!`;
+                syncStudentProgress(logText, null, 0, targetId, amount);
+                showToast(`Deducted -${amount} points from ${targetName}!`, 'success');
             } else if (powerId === 'bonus') {
                 const bonus = pCfg.bonus.points || 100;
                 studentSession.score += bonus;
@@ -3250,9 +3406,9 @@
             } else if (powerId === 'doublePoints') {
                 studentSession.doublePointsActive = true;
                 document.getElementById('stu-active-power-pill').classList.remove('hidden');
-                logText = `${studentSession.name} (${studentSession.questionCode}) activated DOUBLE POINTS!`;
+                logText = `${studentSession.name} (${studentSession.questionCode}) flipped RARE DOUBLE POINTS (2X)!`;
                 syncStudentProgress(logText);
-                showToast('Double Points active for the next question!', 'success');
+                showToast('Rare Double Points (2X) active for your next question!', 'success');
             } else if (powerId === 'fiftyFifty') {
                 applyFiftyFifty = true;
                 logText = `${studentSession.name} (${studentSession.questionCode}) used 50/50!`;
