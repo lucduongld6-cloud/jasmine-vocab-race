@@ -241,6 +241,9 @@
                         <p class="text-slate-500 text-sm mt-1">Manage multi-grade vocabulary sets (Grades 6–12) and host live classroom competitions.</p>
                     </div>
                     <div class="flex flex-wrap gap-3">
+                        <button onclick="navigateTeacher('import-csv')" class="px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-sm flex items-center gap-2 transition">
+                            <i class="fa-solid fa-file-csv text-emerald-600"></i> Import CSV
+                        </button>
                         <button onclick="navigateTeacher('library')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm flex items-center gap-2 transition">
                             <i class="fa-solid fa-folder-open text-amber-500"></i> View Decks
                         </button>
@@ -760,9 +763,12 @@
                         </h2>
                         <p id="library-subheading" class="text-sm text-slate-500">Click any Deck (e.g., Unit 4) to inspect its grade folders (CS1–PT3) and verify question counts.</p>
                     </div>
-                    <div class="flex gap-2">
+                    <div class="flex flex-wrap gap-2">
                         <button id="btn-library-back-decks" onclick="showAllLibraryDecks()" class="hidden px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-2">
                             <i class="fa-solid fa-arrow-left"></i> Back to All Decks
+                        </button>
+                        <button onclick="navigateTeacher('import-csv')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs btn-game flex items-center gap-2">
+                            <i class="fa-solid fa-file-csv"></i> Import CSV
                         </button>
                         <button onclick="navigateTeacher('create-questions')" class="px-4 py-2.5 rounded-xl bg-purple text-white font-bold text-xs btn-game flex items-center gap-2">
                             <i class="fa-solid fa-plus"></i> Add Questions
