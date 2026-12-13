@@ -230,25 +230,26 @@
         </aside>
 
         <!-- Main Content Area -->
-        <main class="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto max-w-full">
-            
-            <!-- SECTION 1: DASHBOARD OVERVIEW -->
+        <main class="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
+
+            <!-- SECTION 1: DASHBOARD -->
             <section id="sec-dashboard" class="teacher-section space-y-6">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-3xl shadow-sm border border-slate-200/70">
-                    <div>
-                        <span class="inline-block px-3 py-1 rounded-full bg-purple/10 text-purple text-xs font-bold uppercase tracking-wider mb-2">Teacher Control Center</span>
-                        <h2 class="text-2xl sm:text-3xl font-bold text-navy">Welcome to Jasmine Vocab Race!</h2>
-                        <p class="text-slate-500 text-sm mt-1">Manage multi-grade vocabulary sets (Grades 6–12) and host live classroom competitions.</p>
+                <!-- Hero Banner -->
+                <div class="bg-gradient-to-r from-navy via-indigo-900 to-purple rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+                    <div class="space-y-2 max-w-xl">
+                        <span class="inline-block px-3 py-1 rounded-full bg-gold/20 text-gold text-xs font-bold uppercase tracking-wider">Multi-Grade Live Competition</span>
+                        <h2 class="text-2xl sm:text-3xl font-display font-bold">Welcome back to Jasmine Vocab Race!</h2>
+                        <p class="text-sm text-blue-100 leading-relaxed">Select one or multiple Decks (Units), let students across Grades 6–12 race with their own Question Codes (CS1–PT3), and project the live leaderboard.</p>
                     </div>
                     <div class="flex flex-wrap gap-3">
-                        <button onclick="navigateTeacher('import-csv')" class="px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-sm flex items-center gap-2 transition">
-                            <i class="fa-solid fa-file-csv text-emerald-600"></i> Import CSV
+                        <button onclick="startGuidedRaceSetup()" class="px-6 py-3.5 rounded-2xl bg-gold text-navy font-display font-bold text-sm btn-game flex items-center gap-2">
+                            <i class="fa-solid fa-rocket"></i> Host New Race
                         </button>
-                        <button onclick="navigateTeacher('library')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm flex items-center gap-2 transition">
-                            <i class="fa-solid fa-folder-open text-amber-500"></i> View Decks
+                        <button onclick="navigateTeacher('import-csv')" class="px-5 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm btn-game flex items-center gap-2">
+                            <i class="fa-solid fa-file-csv"></i> Import CSV
                         </button>
-                        <button onclick="startGuidedRaceSetup()" class="px-5 py-2.5 rounded-xl bg-electric hover:bg-electric/90 text-white font-bold text-sm btn-game flex items-center gap-2">
-                            <i class="fa-solid fa-tower-broadcast"></i> Host Game
+                        <button onclick="openStudentSimulator()" class="px-5 py-3.5 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm backdrop-blur transition flex items-center gap-2">
+                            <i class="fa-solid fa-mobile-screen"></i> Test Student View
                         </button>
                     </div>
                 </div>
@@ -386,7 +387,7 @@
                     <div class="grid grid-cols-3 gap-2 sm:gap-4 pt-2">
                         <button type="button" onclick="goToSetupStep(1)" id="step-tab-1" class="p-3 rounded-2xl border-2 border-purple bg-purple/10 text-left transition">
                             <span class="text-[11px] font-extrabold uppercase text-purple block">Step 1</span>
-                            <span class="font-bold text-sm text-navy">1. Select Deck</span>
+                            <span class="font-bold text-sm text-navy">1. Select Decks</span>
                         </button>
                         <button type="button" onclick="goToSetupStep(2)" id="step-tab-2" class="p-3 rounded-2xl border-2 border-slate-200 bg-slate-50 text-left transition">
                             <span class="text-[11px] font-extrabold uppercase text-slate-400 block">Step 2</span>
@@ -399,16 +400,26 @@
                     </div>
                 </div>
 
-                <!-- STEP 1: CHOOSE SAVED DECK -->
+                <!-- STEP 1: CHOOSE ONE OR MULTIPLE SAVED DECKS -->
                 <div id="setup-wizard-step-1" class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-200/70 space-y-5 animate-pop">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                         <div>
-                            <h3 class="text-xl font-bold text-navy">Step 1: Select a Saved Deck</h3>
-                            <p class="text-xs text-slate-500 mt-1">Click a Deck below (e.g., Unit 4) to choose which Grade Codes will play.</p>
+                            <h3 class="text-xl font-bold text-navy">Step 1: Select Saved Decks (One or Multiple Units)</h3>
+                            <p class="text-xs text-slate-500 mt-1">Tick one or more Decks below (e.g., Unit 1 + Unit 2) to combine them into a single race.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="toggleAllWizardUnits(true)" class="px-3 py-1.5 rounded-xl bg-purple/10 hover:bg-purple/20 text-purple text-xs font-bold transition">Select All Decks</button>
+                            <button type="button" onclick="toggleAllWizardUnits(false)" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">Clear</button>
                         </div>
                     </div>
-                    <div id="wizard-unit-cards" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    <div id="wizard-unit-cards" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                         <!-- Deck Cards injected dynamically -->
+                    </div>
+                    <div class="pt-4 flex items-center justify-between border-t border-slate-100">
+                        <p id="wizard-step1-summary" class="text-xs sm:text-sm font-bold text-slate-500">0 Decks selected</p>
+                        <button type="button" onclick="proceedFromStep1ToStep2()" class="px-6 py-3 rounded-2xl bg-purple text-white font-bold text-sm btn-game">
+                            Next: Select Grade Codes <i class="fa-solid fa-arrow-right ml-1"></i>
+                        </button>
                     </div>
                 </div>
 
@@ -1279,7 +1290,7 @@
         let gameHistory = [];
         let selectedLibraryUnit = 'Unit 1';
         let selectedLibrarySetIds = new Set();
-        let wizardSelectedUnit = null;
+        let wizardSelectedUnits = new Set();
         let wizardSelectedCodes = new Set();
         let pendingCSVRows = [];
         let hideLeaderboardCodes = false;
@@ -1547,7 +1558,7 @@
             if (sectionId === 'library') renderLibrarySection();
             if (sectionId === 'game-setup') {
                 renderWizardUnitCards();
-                if (!wizardSelectedUnit) goToSetupStep(1);
+                if (wizardSelectedUnits.size === 0) goToSetupStep(1);
             }
             if (sectionId === 'leaderboard') {
                 try { updateLiveGameConsoleUI(); } catch (e) { console.error(e); }
@@ -1557,7 +1568,7 @@
         }
 
         function startGuidedRaceSetup() {
-            wizardSelectedUnit = null;
+            wizardSelectedUnits.clear();
             wizardSelectedCodes.clear();
             navigateTeacher('game-setup');
             renderWizardUnitCards();
@@ -2035,10 +2046,11 @@
         function playSelectedLibrarySets() {
             const chosenSets = allQuestionSets.filter(s => selectedLibrarySetIds.has(s.id));
             if (chosenSets.length === 0) return;
-            wizardSelectedUnit = chosenSets[0].unit;
+            wizardSelectedUnits = new Set(chosenSets.map(s => s.unit));
             wizardSelectedCodes = new Set(chosenSets.flatMap(s => s.codes));
+            const unitsLabel = Array.from(wizardSelectedUnits).join(' + ');
             navigateTeacher('game-setup');
-            document.getElementById('cfg-title').value = `${wizardSelectedUnit} – Jasmine Vocab Race`;
+            document.getElementById('cfg-title').value = `${unitsLabel} – Jasmine Vocab Race`;
             goToSetupStep(3);
         }
 
@@ -2185,8 +2197,8 @@
         }
 
         function goToSetupStep(step) {
-            if (step === 2 && !wizardSelectedUnit) {
-                showToast('Please select a Unit first.', 'warning');
+            if (step === 2 && wizardSelectedUnits.size === 0) {
+                showToast('Please select at least one Deck (Unit) first.', 'warning');
                 return;
             }
             if (step === 3 && wizardSelectedCodes.size === 0) {
@@ -2234,48 +2246,88 @@
 
             const units = Array.from(unitsMap.keys()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
             if (units.length === 0) {
-                container.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-sm">No Units found yet. Create questions or import CSV first!</div>`;
+                container.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-sm">No Decks found yet. Create questions or import CSV first!</div>`;
+                updateStep1Summary();
                 return;
             }
 
             container.innerHTML = units.map(u => {
                 const codes = Array.from(unitsMap.get(u)).sort();
                 const totalQs = allQuestions.filter(q => q.unit === u).length;
-                const isSelected = wizardSelectedUnit === u;
+                const isSelected = wizardSelectedUnits.has(u);
                 return `
-                    <button type="button" onclick="selectWizardUnit('${escapeHTML(u)}')" class="p-5 rounded-3xl border-2 text-left transition hover:shadow-md ${isSelected ? 'border-purple bg-purple/5' : 'border-slate-200 bg-slate-50/50 hover:border-purple/50'}">
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="w-10 h-10 rounded-2xl bg-navy text-gold font-display font-bold flex items-center justify-center text-base">
-                                <i class="fa-solid fa-book"></i>
+                    <div onclick="toggleWizardUnit('${escapeHTML(u)}')" class="p-5 rounded-3xl border-2 text-left transition cursor-pointer select-none hover:shadow-md ${isSelected ? 'border-purple bg-purple/5 shadow-sm' : 'border-slate-200 bg-slate-50/50 hover:border-purple/50'}">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="w-10 h-10 rounded-2xl ${isSelected ? 'bg-purple text-white' : 'bg-navy text-gold'} font-display font-bold flex items-center justify-center text-base transition">
+                                <i class="fa-solid ${isSelected ? 'fa-check' : 'fa-book'}"></i>
                             </span>
-                            <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600">${totalQs} Qs</span>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600">${totalQs} Qs</span>
+                                <input type="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); toggleWizardUnit('${escapeHTML(u)}')" class="w-5 h-5 accent-purple cursor-pointer">
+                            </div>
                         </div>
                         <h4 class="font-display font-bold text-lg text-navy">${escapeHTML(u)}</h4>
                         <p class="text-[11px] font-bold text-purple mt-1">Codes: ${codes.join(', ') || 'None'}</p>
-                    </button>
+                    </div>
                 `;
             }).join('');
+            updateStep1Summary();
         }
 
-        function selectWizardUnit(unit) {
-            wizardSelectedUnit = unit;
-            document.getElementById('wizard-chosen-unit-badge').textContent = unit;
-            document.getElementById('cfg-title').value = `${unit} – Jasmine Vocab Race`;
+        function toggleWizardUnit(unit) {
+            if (wizardSelectedUnits.has(unit)) {
+                wizardSelectedUnits.delete(unit);
+            } else {
+                wizardSelectedUnits.add(unit);
+            }
+            renderWizardUnitCards();
+        }
 
-            // Find all grade codes that have questions in this Unit
-            const unitQuestions = allQuestions.filter(q => q.unit === unit);
-            const availableCodes = new Set(unitQuestions.map(q => q.questionCode));
+        function toggleAllWizardUnits(selectAll) {
+            wizardSelectedUnits.clear();
+            if (selectAll) {
+                allQuestions.forEach(q => wizardSelectedUnits.add(q.unit));
+                allQuestionSets.forEach(s => wizardSelectedUnits.add(s.unit));
+            }
+            renderWizardUnitCards();
+        }
 
-            // Default-select all available codes in this Unit
+        function updateStep1Summary() {
+            const summaryEl = document.getElementById('wizard-step1-summary');
+            if (!summaryEl) return;
+            const selectedArr = Array.from(wizardSelectedUnits).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            const totalQs = allQuestions.filter(q => wizardSelectedUnits.has(q.unit)).length;
+            if (selectedArr.length === 0) {
+                summaryEl.innerHTML = `<span class="text-slate-400">No Decks selected yet (click cards above to select one or more).</span>`;
+            } else {
+                summaryEl.innerHTML = `<span class="text-purple">${selectedArr.length} Deck${selectedArr.length > 1 ? 's' : ''} selected:</span> <strong class="text-navy">${selectedArr.join(' + ')}</strong> (${totalQs} total questions)`;
+            }
+        }
+
+        function proceedFromStep1ToStep2() {
+            if (wizardSelectedUnits.size === 0) {
+                showToast('Please select at least one Deck (Unit) first.', 'warning');
+                return;
+            }
+            const selectedArr = Array.from(wizardSelectedUnits).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            const combinedLabel = selectedArr.join(' + ');
+            document.getElementById('wizard-chosen-unit-badge').textContent = combinedLabel;
+            document.getElementById('cfg-title').value = `${combinedLabel} – Jasmine Vocab Race`;
+
+            // Find all grade codes present across all selected Decks
+            const combinedQuestions = allQuestions.filter(q => wizardSelectedUnits.has(q.unit));
+            const availableCodes = new Set(combinedQuestions.map(q => q.questionCode));
+
+            // Default-select all available codes in the selected Decks
             wizardSelectedCodes = new Set(availableCodes);
-            renderWizardCodeCards(unit, availableCodes);
+            renderWizardCodeCards(combinedLabel, availableCodes);
             goToSetupStep(2);
         }
 
-        function renderWizardCodeCards(unit, availableCodes) {
+        function renderWizardCodeCards(unitsLabel, availableCodes) {
             const container = document.getElementById('wizard-code-cards');
             container.innerHTML = Object.entries(GRADE_CODES).map(([code, meta]) => {
-                const count = allQuestions.filter(q => q.unit === unit && q.questionCode === code).length;
+                const count = allQuestions.filter(q => wizardSelectedUnits.has(q.unit) && q.questionCode === code).length;
                 const hasQuestions = count > 0;
                 const checked = wizardSelectedCodes.has(code);
                 return `
@@ -2286,7 +2338,7 @@
                         </div>
                         <div>
                             <p class="font-bold text-sm text-navy">${meta.grade}</p>
-                            <p class="text-xs text-slate-500">${hasQuestions ? `${count} questions ready` : 'No questions in ' + unit}</p>
+                            <p class="text-xs text-slate-500">${hasQuestions ? `${count} questions ready` : 'No questions in ' + unitsLabel}</p>
                         </div>
                     </label>
                 `;
@@ -2299,12 +2351,14 @@
             } else {
                 wizardSelectedCodes.add(code);
             }
-            const availableCodes = new Set(allQuestions.filter(q => q.unit === wizardSelectedUnit).map(q => q.questionCode));
-            renderWizardCodeCards(wizardSelectedUnit, availableCodes);
+            const combinedLabel = Array.from(wizardSelectedUnits).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(' + ');
+            const availableCodes = new Set(allQuestions.filter(q => wizardSelectedUnits.has(q.unit)).map(q => q.questionCode));
+            renderWizardCodeCards(combinedLabel, availableCodes);
         }
 
         function quickSelectGradeGroup(group) {
-            const unitQuestions = allQuestions.filter(q => q.unit === wizardSelectedUnit);
+            const combinedLabel = Array.from(wizardSelectedUnits).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(' + ');
+            const unitQuestions = allQuestions.filter(q => wizardSelectedUnits.has(q.unit));
             const availableCodes = new Set(unitQuestions.map(q => q.questionCode));
             wizardSelectedCodes.clear();
 
@@ -2313,36 +2367,38 @@
                 else if (group === 'CS' && code.startsWith('CS')) wizardSelectedCodes.add(code);
                 else if (group === 'PT' && code.startsWith('PT')) wizardSelectedCodes.add(code);
             });
-            renderWizardCodeCards(wizardSelectedUnit, availableCodes);
+            renderWizardCodeCards(combinedLabel, availableCodes);
         }
 
         function updateSetupCodesPreview() {
             const codes = Array.from(wizardSelectedCodes).sort();
-            const qCount = allQuestions.filter(q => q.unit === wizardSelectedUnit && wizardSelectedCodes.has(q.questionCode)).length;
+            const unitsLabel = Array.from(wizardSelectedUnits).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(' + ');
+            const qCount = allQuestions.filter(q => wizardSelectedUnits.has(q.unit) && wizardSelectedCodes.has(q.questionCode)).length;
             const previewEl = document.getElementById('setup-codes-preview');
             if (codes.length === 0) {
                 previewEl.innerHTML = `<span class="text-rose-400 font-bold">Select at least one grade code in Step 2.</span>`;
             } else {
-                previewEl.innerHTML = `Selected: <strong class="text-gold">${wizardSelectedUnit}</strong> • Codes: <strong class="text-white">${codes.join(', ')}</strong> (${qCount} questions)`;
+                previewEl.innerHTML = `Selected: <strong class="text-gold">${unitsLabel}</strong> • Codes: <strong class="text-white">${codes.join(', ')}</strong> (${qCount} questions)`;
             }
         }
 
         function publishGameSession() {
-            if (!wizardSelectedUnit || wizardSelectedCodes.size === 0) {
-                showToast('Please select a Unit and at least one Grade Code (CS1–PT3).', 'error');
+            if (wizardSelectedUnits.size === 0 || wizardSelectedCodes.size === 0) {
+                showToast('Please select at least one Deck (Unit) and one Grade Code (CS1–PT3).', 'error');
                 goToSetupStep(1);
                 return;
             }
 
             const gameQuestions = allQuestions.filter(q =>
-                q.unit === wizardSelectedUnit && wizardSelectedCodes.has(q.questionCode)
+                wizardSelectedUnits.has(q.unit) && wizardSelectedCodes.has(q.questionCode)
             );
 
             if (gameQuestions.length === 0) {
-                showToast('Selected Unit & Codes contain 0 questions.', 'error');
+                showToast('Selected Decks & Codes contain 0 questions.', 'error');
                 return;
             }
 
+            const unitsLabel = Array.from(wizardSelectedUnits).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(' + ');
             const activeCodes = [...new Set(gameQuestions.map(q => q.questionCode))].sort();
             const durationMinutes = parseInt(document.getElementById('cfg-duration').value, 10) || 5;
             const roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
@@ -2359,7 +2415,7 @@
             activeGame = {
                 id: roomId,
                 sessionToken: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-                title: document.getElementById('cfg-title').value.trim() || `${wizardSelectedUnit} – Jasmine Vocab Race`,
+                title: document.getElementById('cfg-title').value.trim() || `${unitsLabel} – Jasmine Vocab Race`,
                 status: 'LIVE',
                 createdAt: new Date().toISOString(),
                 endTime: Date.now() + durationMinutes * 60 * 1000,
