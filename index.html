@@ -1223,294 +1223,197 @@
             const html = players.length === 0 ? `<div class="text-center py-12 text-blue-200">Waiting for students...</div>` :
                 players.map((p,i) => `<div class="flex items-center justify-between p-3 mb-2 rounded-2xl bg-white/10"><span class="font-bold">#${i+1} ${escapeHTML(p.name)} (${p.questionCode})</span><span class="font-display font-bold text-gold text-xl">${p.score}</span></div>`).join('');
             document.getElementById('embedded-leaderboard-wrapper').innerHTML = html;
-            const pc = document.getElementById('projector-content'); if (pc) pc.innerHTML = html;
+            const pc = document.getElementById('projector-content');
+            if (pc) {
+                if (activeGame?.status === 'ENDED' && players.length > 0) {
+                    const top3 = players.slice(0, 3);
+                    const rest = players.slice(3);
+                    const podiumOrder = [1, 0, 2]; // 2nd, 1st (center), 3rd
+                    const podiumHtml = `
+                        <div class="text-center mb-8">
+                            <span class="px-4 py-1.5 rounded-full bg-gold/20 text-gold text-xs font-extrabold uppercase tracking-widest">FINAL RESULTS</span>
+                            <h2 class="text-3xl sm:text-5xl font-display font-bold text-white mt-3">TOP 3 CHAMPIONS</h2>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 items-end mb-8">
+                            ${podiumOrder.map(idx => {
+                                const p = top3[idx];
+                                if (!p) return '<div class="hidden md:block"></div>';
+                                const rank = idx + 1;
+                                const style = rank === 1
+                                    ? 'bg-gradient-to-b from-amber-400/30 to-amber-600/20 rank-1-glow md:py-10 order-first md:order-none'
+                                    : rank === 2
+                                    ? 'bg-white/15 rank-2-glow md:py-7'
+                                    : 'bg-orange-900/35 rank-3-glow md:py-5';
+                                const medal = rank === 1 ? 'fa-crown text-gold' : rank === 2 ? 'fa-medal text-slate-200' : 'fa-medal text-amber-500';
+                                return `
+                                    <div class="rounded-3xl p-6 text-center backdrop-blur-md ${style}">
+                                        <i class="fa-solid ${medal} text-4xl sm:text-5xl mb-3 ${rank === 1 ? 'animate-float' : ''}"></i>
+                                        <div class="text-xs font-extrabold uppercase tracking-widest text-blue-200">RANK #${rank}</div>
+                                        <div class="text-2xl sm:text-3xl font-display font-bold text-white mt-2 truncate">${escapeHTML(p.name)}</div>
+                                        <span class="inline-block mt-1 px-2.5 py-0.5 rounded-lg bg-electric text-white text-xs font-bold">${p.questionCode}</span>
+                                        <div class="text-4xl sm:text-5xl font-display font-bold text-gold mt-3">${p.score.toLocaleString()}</div>
+                                        <div class="text-xs text-blue-200 mt-1">${p.correctCount || 0} Correct • ${p.powersUsed || 0} Powers</div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                        ${rest.length > 0 ? `<div class="space-y-2">${rest.map((p,i) => `<div class="flex items-center justify-between p-3.5 rounded-2xl bg-white/10"><span class="font-bold text-lg">#${i+4} ${escapeHTML(p.name)} <span class="text-xs px-2 py-0.5 rounded bg-purple ml-1">${p.questionCode}</span></span><span class="font-display font-bold text-gold text-2xl">${p.score.toLocaleString()}</span></div>`).join('')}</div>` : ''}
+                    `;
+                    pc.innerHTML = podiumHtml;
+                } else {
+                    pc.innerHTML = html;
+                }
+            }
         }
-        function startTeacherCountdown() {
-            if (teacherTimerInterval) clearInterval(teacherTimerInterval);
-            teacherTimerInterval = setInterval(() => {
-                if (!activeGame || activeGame.status !== 'LIVE') return clearInterval(teacherTimerInterval);
-                const rem = Math.max(0, Math.ceil((activeGame.endTime - Date.now()) / 1000));
-                const txt = formatTimeMMSS(rem);
-                document.getElementById('teacher-live-timer').textContent = txt;
-                document.getElementById('proj-timer').textContent = txt;
-                if (rem <= 0) endActiveGame();
-            }, 500);
-        }
-        function confirmEndGame() { openConfirmModal('End Game Now?', 'Lock scores and show final results?', endActiveGame); }
         async function endActiveGame() {
             if (!activeGame) return;
             activeGame.status = 'ENDED'; persistAndBroadcastGame();
             await dbPut('gameHistory', activeGame); await loadAllDataFromDB();
             updateLiveGameConsoleUI(); renderLeaderboard(); renderResultsSection();
+            if (typeof confetti === 'function') confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+            openProjectorLeaderboard();
             showToast('Game Ended!', 'success');
         }
-        function openProjectorLeaderboard() { renderLeaderboard(); document.getElementById('projector-overlay').classList.remove('hidden'); document.getElementById('projector-overlay').classList.add('flex'); }
-        function copyShareUrl() { const el = document.getElementById('live-share-url'); el.select(); document.execCommand('copy'); showToast('Link copied!', 'success'); }
+        // CLASSIC VOCAB RACE MYSTERY FLIP POWER CARDS (DEDUCT applies to current player)
+        let classicMysteryDeck = [];
+        let classicHasFlipped = false;
 
-        // STUDENT FLOW
-        function handleStudentJoin(e) {
-            e.preventDefault();
-            const name = document.getElementById('stu-input-name').value.trim();
-            const studentId = document.getElementById('stu-input-id').value.trim() || 'N/A';
-            const code = document.getElementById('stu-input-code').value;
-            if (!activeGame) { try { activeGame = JSON.parse(localStorage.getItem('jvr_active_game') || 'null'); } catch(err){} }
-            let qs = activeGame ? activeGame.questions.filter(q => q.questionCode === code) : allQuestions.filter(q => q.questionCode === code);
-            if (qs.length === 0) return showToast(`No questions for ${code} yet. Try again!`, 'warning');
-            studentBaseQuestions = qs; studentQuestionPool = shuffleArray([...qs]);
-            const reconKey = `jvr_hk_session_${activeGame?.id || currentRoomCode || 'LOCAL'}`;
-            let savedSess = null; try { savedSess = JSON.parse(localStorage.getItem(reconKey) || 'null'); } catch(err){}
-            studentSession = (savedSess && savedSess.name.toLowerCase() === name.toLowerCase() && activeGame?.players?.[savedSess.id])
-                ? { ...activeGame.players[savedSess.id] }
-                : { id: 'stu-' + Date.now() + '-' + Math.random().toString(36).slice(2,6), recoveryCode: Math.random().toString(36).substring(2,8).toUpperCase(), name, studentId, questionCode: code, score: 0, correctCount: 0, wrongCount: 0, streak: 0, bestStreak: 0, powersUsed: 0, doublePointsActive: false, shieldActive: false, hackerPassword: null, questionNumber: 0, answerHistory: [], powerHistory: [] };
-            localStorage.setItem(reconKey, JSON.stringify({ id: studentSession.id, name: studentSession.name, recoveryCode: studentSession.recoveryCode }));
-            if (activeGame) {
-                activeGame.players[studentSession.id] = { ...studentSession };
-                persistAndBroadcastGame();
-                const payload = { type: 'STUDENT_JOIN', roomId: activeGame.id, player: activeGame.players[studentSession.id] };
-                if (syncChannel) syncChannel.postMessage(payload);
-                if (studentHostConn && studentHostConn.open) studentHostConn.send(payload);
-            }
-            document.getElementById('student-join-screen').classList.add('hidden');
-            document.getElementById('student-header-badges').classList.remove('hidden');
-            document.getElementById('stu-badge-code').textContent = code;
-            document.getElementById('stu-hud-name').textContent = name;
-            if (activeGame?.gameMode === 'HACKER') {
-                if (activeGame.status === 'WAITING') {
-                    showHackerStudentScreen('hk-stu-waiting');
-                    document.getElementById('hk-stu-wait-room').textContent = activeGame.id;
-                    document.getElementById('hk-stu-recovery-code').textContent = `Recovery Code: ${studentSession.recoveryCode}`;
-                    return;
-                }
-                if (!studentSession.hackerPassword) return openHackerPasswordSelection();
-            }
-            document.getElementById('student-play-screen').classList.remove('hidden');
-            loadNextStudentQuestion();
-        }
-        function updateStudentTimerBadge() {
-            if (!activeGame) return;
-            const rem = Math.max(0, Math.ceil((activeGame.endTime - Date.now()) / 1000));
-            document.getElementById('stu-badge-timer').textContent = formatTimeMMSS(rem);
-            if (activeGame.status === 'ENDED') finishStudentGame();
-        }
-        function loadNextStudentQuestion() {
-            if (!studentSession || activeGame?.status === 'ENDED') return finishStudentGame();
-            if (studentQuestionPool.length === 0) studentQuestionPool = shuffleArray([...studentBaseQuestions]);
-            currentStudentQuestion = studentQuestionPool.shift();
-            studentSession.questionNumber += 1; isAnsweringLocked = false;
-            document.getElementById('stu-q-unit-badge').textContent = `${currentStudentQuestion.unit} • ${currentStudentQuestion.questionCode}`;
-            document.getElementById('stu-q-text').textContent = currentStudentQuestion.question;
-            currentQuestionOptions = shuffleArray([
-                { text: currentStudentQuestion.optionA, isCorrect: currentStudentQuestion.correctAnswer === 'A' },
-                { text: currentStudentQuestion.optionB, isCorrect: currentStudentQuestion.correctAnswer === 'B' },
-                { text: currentStudentQuestion.optionC, isCorrect: currentStudentQuestion.correctAnswer === 'C' },
-                { text: currentStudentQuestion.optionD, isCorrect: currentStudentQuestion.correctAnswer === 'D' }
-            ]);
-            document.querySelectorAll('#stu-options-grid .answer-btn').forEach((btn, i) => { btn.disabled = false; btn.querySelector('.opt-text').textContent = currentQuestionOptions[i].text; });
-        }
-        function submitStudentAnswer(idx) {
-            if (isAnsweringLocked || !studentSession) return;
-            isAnsweringLocked = true;
-            const chosen = currentQuestionOptions[idx];
-            const isCorrect = chosen?.isCorrect;
-            const correctOpt = currentQuestionOptions.find(o => o.isCorrect);
-            let earned = activeGame?.settings?.pointsPerCorrect || 100;
-            if (isCorrect) {
-                playSound('correct');
-                if (studentSession.doublePointsActive) { earned *= 2; studentSession.doublePointsActive = false; document.getElementById('stu-active-power-pill').classList.add('hidden'); }
-                studentSession.score += earned; studentSession.correctCount += 1; studentSession.streak += 1;
-                studentSession.bestStreak = Math.max(studentSession.bestStreak, studentSession.streak);
-            } else { playSound('wrong'); studentSession.wrongCount += 1; studentSession.streak = 0; }
-            studentSession.answerHistory.push({ qNum: studentSession.questionNumber, question: currentStudentQuestion.question, studentAns: chosen?.text || 'None', correctAns: correctOpt?.text || '', isCorrect });
-            updateStudentHUD(); syncStudentProgress();
-            const targetStreak = activeGame?.settings?.streakRequired || 3;
-            const unlocked = isCorrect && studentSession.streak >= targetStreak;
-            const fb = document.getElementById('stu-feedback-overlay');
-            document.getElementById('stu-fb-title').textContent = isCorrect ? 'CORRECT!' : 'INCORRECT!';
-            document.getElementById('stu-fb-title').className = isCorrect ? 'text-3xl font-display font-bold text-emerald-600' : 'text-3xl font-display font-bold text-rose-600';
-            document.getElementById('stu-fb-points').textContent = isCorrect ? `+${earned} pts` : `Correct: ${correctOpt?.text || ''}`;
-            document.getElementById('stu-fb-explanation').textContent = currentStudentQuestion.explanation || '';
-            fb.classList.remove('hidden'); fb.classList.add('flex');
-            setTimeout(() => {
-                fb.classList.add('hidden'); fb.classList.remove('flex');
-                if (unlocked) {
-                    studentSession.streak = 0; updateStudentHUD();
-                    if (activeGame?.gameMode === 'HACKER') openHackerPowerSelection();
-                    else loadNextStudentQuestion();
-                } else loadNextStudentQuestion();
-            }, 900);
-        }
-        function updateStudentHUD() {
-            document.getElementById('stu-hud-score').textContent = studentSession.score;
-            document.getElementById('stu-hud-streak').textContent = studentSession.streak;
-            document.getElementById('stu-streak-bar').style.width = `${Math.min(100, (studentSession.streak / 3) * 100)}%`;
-        }
-        function syncStudentProgress(powerLog=null, stealTargetId=null, stolenAmount=0, deductTargetId=null, deductAmount=0, hackLog=null, stealBlockedShield=false) {
-            if (!activeGame || !studentSession) return;
-            activeGame.players[studentSession.id] = { ...studentSession };
-            if (powerLog) activeGame.powerLogs.unshift(powerLog);
-            if (hackLog) { activeGame.hackLogs = activeGame.hackLogs || []; activeGame.hackLogs.unshift(hackLog); }
-            if (stealTargetId && activeGame.players[stealTargetId]) {
-                activeGame.players[stealTargetId].score = Math.max(0, activeGame.players[stealTargetId].score - stolenAmount);
-                if (stealBlockedShield) activeGame.players[stealTargetId].shieldActive = false;
-            }
-            persistAndBroadcastGame();
-            const payload = { type: 'STUDENT_SCORE_UPDATE', roomId: activeGame.id, player: activeGame.players[studentSession.id], powerLog, hackLog, stealTargetId, stolenAmount, deductTargetId, deductAmount, stealBlockedShield };
-            if (syncChannel) syncChannel.postMessage(payload);
-            if (studentHostConn && studentHostConn.open) studentHostConn.send(payload);
-        }
-        function finishStudentGame() {
-            document.getElementById('student-play-screen').classList.add('hidden');
-            document.getElementById('hacker-student-overlay').classList.add('hidden');
-            document.getElementById('student-end-screen').classList.remove('hidden');
-            const all = Object.values(activeGame?.players || {}).sort((a,b) => b.score - a.score);
-            const r = all.findIndex(p => p.id === studentSession?.id) + 1;
-            const tot = (studentSession?.correctCount || 0) + (studentSession?.wrongCount || 0);
-            document.getElementById('stu-end-rank').textContent = r > 0 ? '#' + r : '-';
-            document.getElementById('stu-end-score').textContent = studentSession?.score || 0;
-            document.getElementById('stu-end-acc').textContent = (tot > 0 ? Math.round((studentSession.correctCount / tot) * 100) : 0) + '%';
-            document.getElementById('stu-end-leaderboard').innerHTML = all.slice(0,5).map((p,i) => `<div class="flex justify-between p-2 rounded-xl bg-slate-100 text-xs font-bold"><span>#${i+1} ${escapeHTML(p.name)}</span><span>${p.score}</span></div>`).join('');
-        }
+        function openClassicPowerSelection() {
+            const pCfg = activeGame?.settings?.powers || {};
+            const pool = [];
+            if (pCfg.steal?.enabled) pool.push({ id: 'steal', name: 'STEAL', icon: 'fa-mask', desc: `Steal ${pCfg.steal.percent || 20}% from a rival!`, grad: 'from-rose-500 to-pink' });
+            if (pCfg.fiftyFifty?.enabled) pool.push({ id: 'fiftyFifty', name: '50 / 50', icon: 'fa-scissors', desc: 'Remove 2 wrong options on next question!', grad: 'from-sky-500 to-electric' });
+            if (pCfg.bonus?.enabled) pool.push({ id: 'bonus', name: 'BONUS', icon: 'fa-coins', desc: `+${pCfg.bonus.points || 100} bonus points!`, grad: 'from-amber-400 to-orange-500' });
+            if (pCfg.deduct?.enabled) pool.push({ id: 'deduct', name: 'DEDUCT', icon: 'fa-bomb', desc: `-${pCfg.deduct.points || 100} points from your score!`, grad: 'from-orange-600 to-red-700' });
+            const doubleCard = pCfg.doublePoints?.enabled ? { id: 'doublePoints', name: 'DOUBLE POINTS', icon: 'fa-angles-up', desc: '2X points on next correct answer!', grad: 'from-purple to-indigo-700' } : null;
 
-        // HACKER MODE ENGINE
-        const HACKER_POWER_CATALOG = {
-            hack: { id: 'hack', name: 'HACK', icon: 'fa-user-secret', desc: 'Guess a rival password!' },
-            bonus: { id: 'bonus', name: 'BONUS', icon: 'fa-coins', desc: '+150 points instantly!' },
-            shield: { id: 'shield', name: 'SHIELD', icon: 'fa-shield-halved', desc: 'Block next HACK!' },
-            doublePoints: { id: 'doublePoints', name: 'DOUBLE POINTS', icon: 'fa-angles-up', desc: '2X next correct answer!' },
-            freeze: { id: 'freeze', name: 'FREEZE', icon: 'fa-snowflake', desc: '+50 points & freeze!' }
-        };
-        let lastHackerPowerOrderSig = '';
-        function toggleGameModeSettings() {
-            const isHk = (document.querySelector('input[name="cfg-game-mode"]:checked')?.value === 'HACKER');
-            document.getElementById('hacker-settings-panel').classList.toggle('hidden', !isHk);
-        }
-        function startHackerGameFromWaiting() {
-            if (!activeGame) return;
-            activeGame.status = 'LIVE'; activeGame.endTime = Date.now() + (activeGame.durationMinutes || 5) * 60 * 1000;
-            persistAndBroadcastGame(); updateLiveGameConsoleUI(); startTeacherCountdown(); playSound('start');
-            showToast('HACKER GAME STARTED!', 'success');
-        }
-        function generateStrongHackerPassword(excludeSet = new Set()) {
-            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#$%!&*?_-';
-            for (let a = 0; a < 50; a++) {
-                let pw = '';
-                for (let i = 0; i < 12; i++) pw += chars[Math.floor(Math.random() * chars.length)];
-                if (!excludeSet.has(pw)) return pw;
+            if (pool.length === 0 && !doubleCard) return loadNextStudentQuestion();
+
+            let hand = [];
+            if (pool.length > 0) {
+                const shuffled = shuffleArray([...pool]);
+                for (let i = 0; i < 4; i++) hand.push({ ...shuffled[i % shuffled.length] });
+                if (doubleCard && Math.random() < 0.25) hand[0] = { ...doubleCard };
+            } else if (doubleCard) {
+                hand = [{ ...doubleCard }, { ...doubleCard }, { ...doubleCard }, { ...doubleCard }];
             }
-            return 'H@ck3r_' + Date.now().toString(36) + '!';
-        }
-        function showHackerStudentScreen(id) {
-            const ov = document.getElementById('hacker-student-overlay');
-            ov.classList.remove('hidden'); ov.classList.add('flex');
-            ['hk-stu-waiting','hk-stu-password-select','hk-stu-power-select','hk-stu-hack-target','hk-stu-hack-guess','hk-stu-hack-result'].forEach(x => document.getElementById(x).classList.add('hidden'));
-            document.getElementById(id).classList.remove('hidden');
-        }
-        function closeHackerStudentOverlayAndContinue() {
-            document.getElementById('hacker-student-overlay').classList.add('hidden');
-            document.getElementById('student-play-screen').classList.remove('hidden');
-            loadNextStudentQuestion();
-        }
-        function openHackerPasswordSelection() {
-            showHackerStudentScreen('hk-stu-password-select');
-            const taken = new Set(Object.values(activeGame?.players || {}).map(p => p.hackerPassword).filter(Boolean));
-            const opts = []; while (opts.length < 4) opts.push(generateStrongHackerPassword(new Set([...taken, ...opts])));
-            document.getElementById('hk-stu-pw-options').innerHTML = opts.map(pw => `<button type="button" onclick="confirmHackerPassword('${escapeHTML(pw)}')" class="hacker-btn p-4 rounded-2xl font-mono font-bold break-all">${escapeHTML(pw)}</button>`).join('');
-        }
-        function confirmHackerPassword(pw) { studentSession.hackerPassword = pw; syncStudentProgress(); closeHackerStudentOverlayAndContinue(); }
-        function openHackerPowerSelection() {
-            const cfg = activeGame?.settings?.hackerPowers || { hack:true, bonus:true, shield:true, doublePoints:true, freeze:true };
-            const list = Object.keys(cfg).filter(k => cfg[k] && HACKER_POWER_CATALOG[k]).map(k => HACKER_POWER_CATALOG[k]);
-            let perm = shuffleArray([...list]);
-            if (list.length > 1) { for (let i = 0; i < 10 && perm.map(x=>x.id).join(',') === lastHackerPowerOrderSig; i++) perm = shuffleArray([...list]); }
-            lastHackerPowerOrderSig = perm.map(x=>x.id).join(',');
-            showHackerStudentScreen('hk-stu-power-select');
-            window.hkPowerDeck = perm;
-            window.hkPowerPicked = false;
-            document.getElementById('hk-stu-power-cards').innerHTML = perm.map((p, idx) => `
-                <div id="hk-flip-card-${idx}" onclick="flipHackerPowerCard(${idx})" class="flip-card cursor-pointer select-none" style="min-height: 150px;">
-                    <div class="flip-card-inner" style="min-height: 150px;">
-                        <div class="flip-card-front hacker-btn rounded-2xl p-4 flex flex-col items-center justify-center gap-2 border-2 border-emerald-400">
-                            <span class="text-[10px] font-bold uppercase tracking-widest opacity-80">MYSTERY #${idx + 1}</span>
-                            <i class="fa-solid fa-user-secret text-3xl hacker-neon-text"></i>
-                            <span class="text-xs font-bold">TAP TO FLIP</span>
+
+            classicMysteryDeck = shuffleArray(hand);
+            classicHasFlipped = false;
+
+            document.getElementById('stu-power-heading').textContent = 'TAP A MYSTERY CARD TO FLIP!';
+            document.getElementById('stu-steal-target-panel').classList.add('hidden');
+            document.getElementById('stu-power-confirm-panel').classList.add('hidden');
+            const grid = document.getElementById('stu-power-cards-grid');
+            grid.classList.remove('hidden');
+
+            grid.innerHTML = classicMysteryDeck.map((c, idx) => `
+                <div id="classic-flip-${idx}" onclick="flipClassicPowerCard(${idx})" class="flip-card cursor-pointer select-none">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front bg-gradient-to-br from-indigo-600 via-purple to-pink p-5 flex flex-col items-center justify-between text-white border-4 border-gold/60 shadow-2xl">
+                            <span class="px-2.5 py-0.5 rounded-full bg-black/25 text-[10px] font-extrabold uppercase text-gold">Mystery #${idx + 1}</span>
+                            <div class="w-16 h-16 rounded-2xl bg-white/15 border-2 border-white/30 flex items-center justify-center text-4xl font-display font-bold text-gold animate-float">?</div>
+                            <span class="text-xs font-display font-bold uppercase">Tap to Flip</span>
                         </div>
-                        <div class="flip-card-back hacker-panel rounded-2xl p-4 flex flex-col items-center justify-center gap-2 border-2 border-emerald-400">
-                            <i class="fa-solid ${p.icon} text-2xl hacker-neon-text"></i>
-                            <span class="font-bold text-sm text-emerald-200">${p.name}</span>
-                            <span class="text-[10px] text-emerald-100/80">${p.desc}</span>
+                        <div class="flip-card-back bg-gradient-to-br ${c.grad} p-5 text-white text-center shadow-2xl border-2 border-white/30 flex flex-col items-center justify-center gap-2">
+                            <i class="fa-solid ${c.icon} text-3xl"></i>
+                            <h3 class="font-display font-bold text-lg">${c.name}</h3>
+                            <p class="text-[11px] text-white/90">${c.desc}</p>
                         </div>
                     </div>
                 </div>
             `).join('');
+
+            const ov = document.getElementById('stu-power-overlay');
+            ov.classList.remove('hidden');
+            ov.classList.add('flex');
         }
-        function flipHackerPowerCard(idx) {
-            if (window.hkPowerPicked) return;
-            window.hkPowerPicked = true;
-            const chosen = window.hkPowerDeck[idx];
-            const el = document.getElementById(`hk-flip-card-${idx}`);
-            if (el) el.classList.add('is-flipped');
-            window.hkPowerDeck.forEach((_, i) => {
-                if (i !== idx) {
-                    const other = document.getElementById(`hk-flip-card-${i}`);
-                    if (other) other.classList.add('opacity-40', 'pointer-events-none');
-                }
+
+        function flipClassicPowerCard(idx) {
+            if (classicHasFlipped) return;
+            classicHasFlipped = true;
+            const card = classicMysteryDeck[idx];
+            document.getElementById(`classic-flip-${idx}`)?.classList.add('is-flipped');
+            classicMysteryDeck.forEach((_, i) => {
+                if (i !== idx) document.getElementById(`classic-flip-${i}`)?.classList.add('opacity-40', 'pointer-events-none');
             });
             playSound('power');
-            setTimeout(() => activateHackerPower(chosen.id), 750);
+            document.getElementById('stu-power-heading').textContent = `YOU GOT: ${card.name}!`;
+            setTimeout(() => selectClassicPowerCard(card.id), 800);
         }
-        function activateHackerPower(id) {
+
+        function selectClassicPowerCard(powerId) {
+            const pCfg = activeGame?.settings?.powers || {};
+            const ov = document.getElementById('stu-power-overlay');
+            const closeOverlay = () => { ov.classList.add('hidden'); ov.classList.remove('flex'); };
+
+            if (powerId === 'steal') {
+                const targets = Object.values(activeGame?.players || {}).filter(p => p.id !== studentSession.id && p.score > 0);
+                if (targets.length === 0) {
+                    studentSession.score += 50;
+                    updateStudentHUD();
+                    syncStudentProgress(`${studentSession.name} gained +50 pts (no steal targets)`);
+                    closeOverlay();
+                    return loadNextStudentQuestion();
+                }
+                const pct = pCfg.steal?.percent || 20;
+                document.getElementById('stu-power-cards-grid').classList.add('hidden');
+                document.getElementById('stu-steal-target-panel').classList.remove('hidden');
+                document.getElementById('stu-target-panel-title').textContent = 'Select a Rival to Steal From';
+                document.getElementById('stu-steal-targets-list').innerHTML = targets.map(t => {
+                    const amt = Math.floor(t.score * (pct / 100));
+                    return `<button type="button" onclick="executeClassicSteal('${t.id}', '${escapeHTML(t.name)}', ${amt})" class="w-full p-3 rounded-xl border-2 border-slate-200 hover:border-rose-500 flex justify-between items-center"><span class="font-bold text-navy">${escapeHTML(t.name)}</span><span class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 text-xs font-bold">Steal +${amt}</span></button>`;
+                }).join('');
+                return;
+            }
+
             studentSession.powersUsed = (studentSession.powersUsed || 0) + 1;
-            studentSession.powerHistory.push(id.toUpperCase());
-            if (id === 'hack') return openHackerTargetSelection();
-            if (id === 'bonus') { studentSession.score += 150; updateStudentHUD(); syncStudentProgress(`${studentSession.name} used BONUS (+150)`); }
-            else if (id === 'shield') { studentSession.shieldActive = true; syncStudentProgress(`${studentSession.name} activated SHIELD`); }
-            else if (id === 'doublePoints') { studentSession.doublePointsActive = true; document.getElementById('stu-active-power-pill').classList.remove('hidden'); syncStudentProgress(`${studentSession.name} activated 2X`); }
-            else if (id === 'freeze') { studentSession.score += 50; updateStudentHUD(); syncStudentProgress(`${studentSession.name} used FREEZE (+50)`); }
-            closeHackerStudentOverlayAndContinue();
-        }
-        function openHackerTargetSelection() {
-            const pct = activeGame?.settings?.hackerStealPercent || 40;
-            const targets = Object.values(activeGame?.players || {}).filter(p => p.id !== studentSession.id);
-            if (targets.length === 0) { studentSession.score += 100; syncStudentProgress(`${studentSession.name} +100 pts (no target)`); return closeHackerStudentOverlayAndContinue(); }
-            showHackerStudentScreen('hk-stu-hack-target');
-            document.getElementById('hk-stu-hack-pct-hint').textContent = `Steal ${pct}% of their points!`;
-            document.getElementById('hk-stu-target-list').innerHTML = targets.map(t => `<button type="button" onclick="openHackerGuessPassword('${t.id}')" class="hacker-btn w-full p-3.5 rounded-2xl flex justify-between"><span>${escapeHTML(t.name)}</span><span>${t.score} pts</span></button>`).join('');
-        }
-        function openHackerGuessPassword(targetId) {
-            const t = activeGame?.players?.[targetId]; if (!t) return;
-            const realPw = t.hackerPassword || generateStrongHackerPassword();
-            const allPws = new Set(Object.values(activeGame?.players || {}).map(p => p.hackerPassword).filter(Boolean));
-            const decoys = []; while (decoys.length < 3) decoys.push(generateStrongHackerPassword(new Set([...allPws, realPw, ...decoys])));
-            showHackerStudentScreen('hk-stu-hack-guess');
-            document.getElementById('hk-stu-guess-target-name').textContent = t.name;
-            document.getElementById('hk-stu-guess-options').innerHTML = shuffleArray([realPw, ...decoys]).map(pw => `<button type="button" onclick="submitHackerGuess('${targetId}','${escapeHTML(pw)}','${escapeHTML(realPw)}')" class="hacker-btn p-4 rounded-2xl font-mono font-bold break-all">${escapeHTML(pw)}</button>`).join('');
-        }
-        function submitHackerGuess(targetId, chosen, real) {
-            const t = activeGame?.players?.[targetId];
-            const pct = activeGame?.settings?.hackerStealPercent || 40;
-            showHackerStudentScreen('hk-stu-hack-result');
-            const title = document.getElementById('hk-stu-hack-res-title'), desc = document.getElementById('hk-stu-hack-res-desc');
-            if (chosen === real && t) {
-                if (t.shieldActive) { title.textContent = 'BLOCKED BY SHIELD!'; desc.textContent = `${t.name}'s Shield blocked you!`; syncStudentProgress(`${studentSession.name} blocked by ${t.name}`, targetId, 0, null, 0, { attacker: studentSession.name, target: t.name, result: 'Blocked', points: 0 }, true); return; }
-                const stolen = Math.min(t.score, Math.round(t.score * (pct / 100)));
-                studentSession.score += stolen; updateStudentHUD();
-                title.textContent = 'HACK SUCCESSFUL!'; desc.textContent = `You stole ${stolen} points from ${t.name}!`;
-                syncStudentProgress(`${studentSession.name} STOLE ${stolen} pts from ${t.name}`, targetId, stolen, null, 0, { attacker: studentSession.name, target: t.name, result: 'Success', points: stolen });
-            } else {
-                title.textContent = 'HACK FAILED!'; desc.textContent = 'Wrong password!';
-                syncStudentProgress(`${studentSession.name} FAILED hack on ${t?.name}`, null, 0, null, 0, { attacker: studentSession.name, target: t?.name || 'Unknown', result: 'Failed', points: 0 });
+            if (powerId === 'bonus') {
+                const pts = pCfg.bonus?.points || 100;
+                studentSession.score += pts;
+                updateStudentHUD();
+                syncStudentProgress(`${studentSession.name} flipped BONUS (+${pts} pts)`);
+                showToast(`+${pts} Bonus Points!`, 'success');
+                closeOverlay();
+                loadNextStudentQuestion();
+            } else if (powerId === 'deduct') {
+                const pts = pCfg.deduct?.points || 100;
+                const lost = Math.min(studentSession.score, pts);
+                studentSession.score = Math.max(0, studentSession.score - pts);
+                updateStudentHUD();
+                syncStudentProgress(`${studentSession.name} flipped DEDUCT (-${lost} pts from self)`);
+                showToast(`Oh no! -${lost} points deducted from your score!`, 'warning');
+                closeOverlay();
+                loadNextStudentQuestion();
+            } else if (powerId === 'doublePoints') {
+                studentSession.doublePointsActive = true;
+                document.getElementById('stu-active-power-pill').classList.remove('hidden');
+                syncStudentProgress(`${studentSession.name} flipped DOUBLE POINTS (2X)!`);
+                showToast('2X Double Points active for your next question!', 'success');
+                closeOverlay();
+                loadNextStudentQuestion();
+            } else if (powerId === 'fiftyFifty') {
+                syncStudentProgress(`${studentSession.name} flipped 50 / 50!`);
+                showToast('50 / 50 applied to your next question!', 'success');
+                closeOverlay();
+                loadNextStudentQuestion();
+                const wrongIdx = currentQuestionOptions.map((o, i) => !o.isCorrect ? i : -1).filter(i => i !== -1);
+                const toHide = shuffleArray(wrongIdx).slice(0, 2);
+                const btns = document.querySelectorAll('#stu-options-grid .answer-btn');
+                toHide.forEach(i => { if (btns[i]) { btns[i].disabled = true; btns[i].classList.add('opacity-25', 'pointer-events-none'); } });
             }
         }
 
-        // RESULTS & REVIEW DETAILS
-        function renderResultsSection() {
-            const sel = document.getElementById('results-game-selector');
-            sel.innerHTML = `<option value="CURRENT">Current / Latest</option>` + gameHistory.slice().reverse().map(g => `<option value="${g.id}">${escapeHTML(g.title)}</option>`).join('');
-            renderResultsTable();
-        }
-        function getSelectedResultsGame() {
-            const v = document.getElementById('results-game-selector')?.value || 'CURRENT';
-            return v === 'CURRENT' ? (activeGame || gameHistory[gameHistory.length - 1]) : gameHistory.find(g => g.id === v);
+        function executeClassicSteal(targetId, targetName, amount) {
+            studentSession.powersUsed = (studentSession.powersUsed || 0) + 1;
+            studentSession.score += amount;
+            updateStudentHUD();
+            syncStudentProgress(`${studentSession.name} STOLE ${amount} pts from ${targetName}!`, targetId, amount);
+            showToast(`Stole +${amount} points from ${targetName}!`, 'success');
+            const ov = document.getElementById('stu-power-overlay');
+            ov.classList.add('hidden');
+            ov.classList.remove('flex');
+            loadNextStudentQuestion();
         }
         function renderResultsTable() {
             const g = getSelectedResultsGame();
