@@ -817,59 +817,60 @@
                 showToast(`Renamed "${oldName}" to "${newName}"!`, 'success');
             };
         }
-
-        function deleteLibraryDeck(unitName) {
-            const count = allQuestions.filter(q => q.unit === unitName).length;
-            openConfirmModal(
-                `Delete "${unitName}"?`,
-                `This will permanently delete all ${count} question${count === 1 ? '' : 's'} in this deck/folder.`,
-                async () => {
-                    const tx = db ? db.transaction('questions', 'readwrite') : null;
-                    const toDelete = allQuestions.filter(q => q.unit === unitName);
-                    if (tx) {
-                        const store = tx.objectStore('questions');
-                        toDelete.forEach(q => store.delete(q.id));
-                        await new Promise(res => { tx.oncomplete = res; tx.onerror = res; });
-                    } else {
-                        const remaining = allQuestions.filter(q => q.unit !== unitName);
-                        localStorage.setItem('jvr_questions', JSON.stringify(remaining));
-                    }
-                    await loadAllDataFromDB();
-                    renderLibraryDecks();
-                    refreshAllTeacherUI();
-                    showToast(`Deleted "${unitName}" (${count} questions).`, 'info');
-                }
-            );
-        }
-        function parseCSVLine(line) {
-            const result = [];
-            let current = '';
+        function parseCSVText(text) {
+            const rows = [];
+            let currentRow = [];
+            let currentVal = '';
             let inQuotes = false;
-            for (let i = 0; i < line.length; i++) {
-                const ch = line[i];
-                if (ch === '"') {
-                    if (inQuotes && line[i + 1] === '"') {
-                        current += '"';
+            const s = text.replace(/^\uFEFF/, '');
+
+            for (let i = 0; i < s.length; i++) {
+                const ch = s[i];
+                const next = s[i + 1];
+
+                if (inQuotes) {
+                    if (ch === '"' && next === '"') {
+                        currentVal += '"';
                         i++;
+                    } else if (ch === '"') {
+                        inQuotes = false;
                     } else {
-                        inQuotes = !inQuotes;
+                        currentVal += ch;
                     }
-                } else if (ch === ',' && !inQuotes) {
-                    result.push(current.trim());
-                    current = '';
                 } else {
-                    current += ch;
+                    if (ch === '"') {
+                        inQuotes = true;
+                    } else if (ch === ',') {
+                        currentRow.push(currentVal.trim());
+                        currentVal = '';
+                    } else if (ch === '\r' && next === '\n') {
+                        currentRow.push(currentVal.trim());
+                        if (currentRow.some(cell => cell.length > 0)) rows.push(currentRow);
+                        currentRow = [];
+                        currentVal = '';
+                        i++;
+                    } else if (ch === '\n' || ch === '\r') {
+                        currentRow.push(currentVal.trim());
+                        if (currentRow.some(cell => cell.length > 0)) rows.push(currentRow);
+                        currentRow = [];
+                        currentVal = '';
+                    } else {
+                        currentVal += ch;
+                    }
                 }
             }
-            result.push(current.trim());
-            return result;
+            if (currentVal.length > 0 || currentRow.length > 0) {
+                currentRow.push(currentVal.trim());
+                if (currentRow.some(cell => cell.length > 0)) rows.push(currentRow);
+            }
+            return rows;
         }
 
         function downloadCSVTemplate() {
             const sample = [
                 'question,optionA,optionB,optionC,optionD,correctAnswer,questionCode,unit,explanation',
-                '"Cụm từ tiếng Anh có nghĩa là thần tượng tuổi teen?",teen idol,cover song,guest artist,runner-up,A,PT1,Unit 3,"teen idol (n. phr.) có nghĩa là thần tượng tuổi teen."',
-                '"Từ nào có nghĩa là giám khảo?",audience,judge,psychic,assistant,B,PT1,Unit 3,"judge (n.) có nghĩa là giám khảo."'
+                '"Cụm từ tiếng Anh có nghĩa là ""thần tượng tuổi teen""?",teen idol,cover song,guest artist,runner-up,A,PT1,Unit 3,"""teen idol"" (n. phr.) có nghĩa là thần tượng tuổi teen."',
+                '"Từ nào có nghĩa là ""giám khảo""?",audience,judge,psychic,assistant,B,PT1,Unit 3,"""judge"" (n.) có nghĩa là giám khảo."'
             ].join('\n');
             const blob = new Blob(['\uFEFF' + sample], { type: 'text/csv;charset=utf-8;' });
             const a = document.createElement('a');
@@ -884,16 +885,16 @@
             if (!f) return;
             const r = new FileReader();
             r.onload = (ev) => {
-                const rawLines = ev.target.result.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim().length > 0);
-                if (rawLines.length < 2) {
+                const parsedRows = parseCSVText(ev.target.result);
+                if (parsedRows.length < 2) {
                     showToast('Error: CSV file is empty or missing data rows.', 'error');
                     return;
                 }
-                const headerCols = parseCSVLine(rawLines[0]).map(h => h.toLowerCase().trim());
+                const headerCols = parsedRows[0].map(h => h.toLowerCase().trim());
                 const expectedHeaders = ['question', 'optiona', 'optionb', 'optionc', 'optiond', 'correctanswer', 'questioncode', 'unit'];
                 const missingHeaders = expectedHeaders.filter((h, i) => headerCols[i] !== h);
                 if (missingHeaders.length > 0) {
-                    showToast(`Column mismatch! Expected: question, optionA, optionB, optionC, optionD, correctAnswer, questionCode, unit, explanation`, 'error');
+                    showToast('Column mismatch! Expected: question, optionA, optionB, optionC, optionD, correctAnswer, questionCode, unit, explanation', 'error');
                     document.getElementById('csv-preview-panel').classList.remove('hidden');
                     document.getElementById('csv-validation-summary').innerHTML = `<span class="text-rose-600">ERROR: Header columns do not match template! Found: ${escapeHTML(headerCols.join(', '))}</span>`;
                     document.getElementById('csv-preview-body').innerHTML = '';
@@ -902,8 +903,7 @@
                 }
 
                 let errorCount = 0;
-                pendingCSVRows = rawLines.slice(1).map((line, idx) => {
-                    const c = parseCSVLine(line);
+                pendingCSVRows = parsedRows.slice(1).map((c, idx) => {
                     const question = (c[0] || '').trim();
                     const optionA = (c[1] || '').trim();
                     const optionB = (c[2] || '').trim();
@@ -982,6 +982,62 @@
         }
         function toggleWizardUnit(u) { if (wizardSelectedUnits.has(u)) wizardSelectedUnits.delete(u); else wizardSelectedUnits.add(u); renderWizardUnitCards(); }
         function toggleAllWizardUnits(all) { wizardSelectedUnits.clear(); if (all) allQuestions.forEach(q => wizardSelectedUnits.add(q.unit)); renderWizardUnitCards(); }
+        function goToSetupStep(step) {
+            if (step === 2 && wizardSelectedUnits.size === 0) {
+                return showToast('Please select at least one Deck (Unit) first.', 'warning');
+            }
+            if (step === 3 && wizardSelectedCodes.size === 0) {
+                return showToast('Please select at least one Grade Code (CS1–PT3).', 'warning');
+            }
+
+            [1, 2, 3].forEach(n => {
+                const panel = document.getElementById(`setup-wizard-step-${n}`);
+                const tab = document.getElementById(`step-tab-${n}`);
+                if (!panel || !tab) return;
+                if (n === step) {
+                    panel.classList.remove('hidden');
+                    tab.className = 'p-3 rounded-2xl border-2 border-purple bg-purple/10 text-left';
+                    tab.querySelector('span:first-child').className = 'text-[11px] font-extrabold uppercase text-purple block';
+                    tab.querySelector('span:last-child').className = 'font-bold text-sm text-navy';
+                } else {
+                    panel.classList.add('hidden');
+                    const done = n < step;
+                    tab.className = `p-3 rounded-2xl border-2 ${done ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-slate-50'} text-left`;
+                    tab.querySelector('span:first-child').className = `text-[11px] font-extrabold uppercase ${done ? 'text-emerald-600' : 'text-slate-400'} block`;
+                    tab.querySelector('span:last-child').className = 'font-bold text-sm text-slate-600';
+                }
+            });
+
+            const topLaunchBtn = document.getElementById('btn-launch-race-top');
+            if (topLaunchBtn) {
+                topLaunchBtn.classList.toggle('hidden', step !== 3);
+            }
+            const previewEl = document.getElementById('setup-codes-preview');
+            if (step === 3 && previewEl) {
+                const codes = Array.from(wizardSelectedCodes).sort();
+                const units = Array.from(wizardSelectedUnits).sort().join(' + ');
+                const count = allQuestions.filter(q => wizardSelectedUnits.has(q.unit) && wizardSelectedCodes.has(q.questionCode)).length;
+                previewEl.innerHTML = `Selected: <strong class="text-gold">${escapeHTML(units)}</strong> • Codes: <strong class="text-white">${escapeHTML(codes.join(', '))}</strong> (${count} Qs)`;
+            }
+        }
+        function deleteLibraryDeck(unitName) {
+            openConfirmModal(`Delete "${unitName}"?`, 'This will permanently delete all questions inside this deck.', async () => {
+                const tx = db ? db.transaction('questions', 'readwrite') : null;
+                const toDelete = allQuestions.filter(q => q.unit === unitName);
+                if (tx) {
+                    const store = tx.objectStore('questions');
+                    toDelete.forEach(q => store.delete(q.id));
+                    await new Promise(resolve => { tx.oncomplete = resolve; tx.onerror = resolve; });
+                } else {
+                    const remaining = allQuestions.filter(q => q.unit !== unitName);
+                    localStorage.setItem('jvr_questions', JSON.stringify(remaining));
+                }
+                await loadAllDataFromDB();
+                renderLibraryDecks();
+                refreshAllTeacherUI();
+                showToast(`Deleted "${unitName}" (${toDelete.length} questions).`, 'info');
+            });
+        }
         function proceedFromStep1ToStep2() {
             if (wizardSelectedUnits.size === 0) return showToast('Select at least one Deck.', 'warning');
             const avail = new Set(allQuestions.filter(q => wizardSelectedUnits.has(q.unit)).map(q => q.questionCode));
