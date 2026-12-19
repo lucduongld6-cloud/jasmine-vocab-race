@@ -1358,6 +1358,536 @@
             if (val === 'CURRENT') return activeGame || gameHistory[gameHistory.length - 1] || null;
             return gameHistory.find(g => g.id === val) || null;
         }
+
+        // =====================================================================
+        // STUDENT JOIN, GAMEPLAY & SYNC ENGINE (CLASSIC & HACKER)
+        // =====================================================================
+        function handleStudentJoin(event) {
+            event.preventDefault();
+            const name = (document.getElementById('stu-input-name')?.value || '').trim();
+            const studentId = (document.getElementById('stu-input-id')?.value || '').trim() || 'N/A';
+            const questionCode = document.getElementById('stu-input-code')?.value || '';
+            if (!name || !questionCode) return;
+
+            const savedRaw = localStorage.getItem('jvr_active_game');
+            if (savedRaw) {
+                try {
+                    const parsed = JSON.parse(savedRaw);
+                    if ((!currentRoomCode || currentRoomCode === 'DEMO' || parsed.id === currentRoomCode) && (parsed.status === 'LIVE' || parsed.status === 'WAITING')) {
+                        activeGame = parsed;
+                    }
+                } catch (e) {}
+            }
+
+            if (activeGame && activeGame.status === 'ENDED') {
+                return showToast('This game has already ended. Please scan the new QR code!', 'error');
+            }
+
+            let matchingQuestions = [];
+            if (activeGame && Array.isArray(activeGame.questions) && activeGame.questions.length > 0) {
+                matchingQuestions = activeGame.questions.filter(q => q.questionCode === questionCode);
+            }
+            if (matchingQuestions.length === 0 && (!currentRoomCode || currentRoomCode === 'DEMO')) {
+                matchingQuestions = allQuestions.filter(q => q.questionCode === questionCode);
+            }
+
+            if (matchingQuestions.length === 0) {
+                showToast(`Syncing questions for ${questionCode}... Please tap JOIN GAME again in a second!`, 'warning');
+                if (currentRoomCode && currentRoomCode !== 'DEMO') connectStudentToTeacherHost(currentRoomCode);
+                return;
+            }
+
+            studentBaseQuestions = matchingQuestions.slice();
+            lastAskedQuestionId = null;
+
+            studentSession = {
+                id: 'stu-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                roomId: activeGame?.id || currentRoomCode || 'LOCAL',
+                name,
+                studentId,
+                questionCode,
+                score: 0,
+                correctCount: 0,
+                wrongCount: 0,
+                streak: 0,
+                bestStreak: 0,
+                powersUsed: 0,
+                doublePointsActive: false,
+                shieldActive: false,
+                hackerPassword: null,
+                answerHistory: [],
+                questionNumber: 0
+            };
+
+            studentQuestionPool = activeGame?.settings?.shuffleQuestions !== false
+                ? shuffleArray([...studentBaseQuestions])
+                : [...studentBaseQuestions];
+
+            if (!activeGame) {
+                activeGame = {
+                    id: currentRoomCode || 'LOCAL',
+                    gameMode: 'CLASSIC',
+                    title: 'Jasmine Vocab Race',
+                    status: 'LIVE',
+                    endTime: Date.now() + 10 * 60 * 1000,
+                    activeCodes: [questionCode],
+                    questions: [...studentBaseQuestions],
+                    settings: {
+                        timePerQuestion: 20,
+                        pointsPerCorrect: 100,
+                        wrongPenalty: 0,
+                        streakRequired: 3,
+                        shuffleQuestions: true,
+                        shuffleOptions: true,
+                        showFeedback: true,
+                        sfx: true,
+                        powers: {
+                            steal: { enabled: true, percent: 20 },
+                            fiftyFifty: { enabled: true },
+                            bonus: { enabled: true, points: 100 },
+                            deduct: { enabled: true, points: 100 },
+                            doublePoints: { enabled: true }
+                        }
+                    },
+                    players: {},
+                    powerLogs: [],
+                    hackLogs: []
+                };
+            }
+
+            activeGame.players = activeGame.players || {};
+            activeGame.players[studentSession.id] = { ...studentSession };
+            persistAndBroadcastGame();
+            const joinPayload = { type: 'STUDENT_JOIN', roomId: activeGame.id, player: activeGame.players[studentSession.id] };
+            if (syncChannel) syncChannel.postMessage(joinPayload);
+            if (studentHostConn && studentHostConn.open) studentHostConn.send(joinPayload);
+
+            document.getElementById('student-join-screen').classList.add('hidden');
+            document.getElementById('student-header-badges').classList.remove('hidden');
+            document.getElementById('stu-badge-code').textContent = questionCode;
+            document.getElementById('stu-hud-name').textContent = name;
+            document.getElementById('stu-hud-streak-target').textContent = activeGame.settings.streakRequired || 3;
+
+            // Route to HACKER Waiting Room / Password Select, or directly to Classic Play
+            if (activeGame.gameMode === 'HACKER') {
+                if (activeGame.status === 'WAITING') {
+                    showHackerOverlayPanel('hk-stu-waiting');
+                    document.getElementById('hk-stu-wait-room').textContent = activeGame.id;
+                    document.getElementById('hk-stu-recovery-code').textContent = `Session ID: ${studentSession.id.slice(-6).toUpperCase()}`;
+                } else {
+                    openHackerPasswordSelection();
+                }
+            } else {
+                document.getElementById('student-play-screen').classList.remove('hidden');
+                loadNextStudentQuestion();
+            }
+        }
+
+        function updateStudentTimerBadge() {
+            if (!activeGame) return;
+            const badge = document.getElementById('stu-badge-timer');
+            if (!badge) return;
+            if (activeGame.status === 'WAITING') {
+                badge.textContent = 'WAIT';
+                return;
+            }
+            const rem = Math.max(0, Math.ceil((activeGame.endTime - Date.now()) / 1000));
+            badge.textContent = formatTimeMMSS(rem);
+            if (rem <= 0 || activeGame.status === 'ENDED') {
+                if (studentSession) finishStudentGame();
+            }
+        }
+
+        function loadNextStudentQuestion() {
+            if (!studentSession || activeGame?.status === 'ENDED') return finishStudentGame();
+            if (!Array.isArray(studentQuestionPool) || studentQuestionPool.length === 0) {
+                const src = studentBaseQuestions.length > 0
+                    ? studentBaseQuestions
+                    : (activeGame?.questions || []).filter(q => q.questionCode === studentSession.questionCode);
+                if (src.length === 0) return finishStudentGame();
+                studentQuestionPool = activeGame?.settings?.shuffleQuestions !== false ? shuffleArray([...src]) : [...src];
+                if (studentQuestionPool.length > 1 && (studentQuestionPool[0].id || studentQuestionPool[0].question) === lastAskedQuestionId) {
+                    studentQuestionPool.push(studentQuestionPool.shift());
+                }
+            }
+
+            currentStudentQuestion = studentQuestionPool.shift();
+            if (!currentStudentQuestion) return finishStudentGame();
+            lastAskedQuestionId = currentStudentQuestion.id || currentStudentQuestion.question;
+            studentSession.questionNumber += 1;
+            isAnsweringLocked = false;
+
+            document.getElementById('stu-q-unit-badge').textContent = `${currentStudentQuestion.unit || 'Unit'} • ${currentStudentQuestion.questionCode}`;
+            document.getElementById('stu-q-text').textContent = currentStudentQuestion.question;
+
+            let opts = [
+                { key: 'A', text: currentStudentQuestion.optionA, isCorrect: currentStudentQuestion.correctAnswer === 'A' },
+                { key: 'B', text: currentStudentQuestion.optionB, isCorrect: currentStudentQuestion.correctAnswer === 'B' },
+                { key: 'C', text: currentStudentQuestion.optionC, isCorrect: currentStudentQuestion.correctAnswer === 'C' },
+                { key: 'D', text: currentStudentQuestion.optionD, isCorrect: currentStudentQuestion.correctAnswer === 'D' }
+            ];
+            if (activeGame.settings?.shuffleOptions !== false) opts = shuffleArray(opts);
+            currentQuestionOptions = opts;
+
+            document.querySelectorAll('#stu-options-grid .answer-btn').forEach((btn, idx) => {
+                btn.disabled = false;
+                btn.classList.remove('opacity-25', 'pointer-events-none');
+                btn.querySelector('.opt-text').textContent = opts[idx]?.text || '';
+            });
+
+            if (questionTimerInterval) clearInterval(questionTimerInterval);
+            const maxTime = activeGame.settings?.timePerQuestion || 20;
+            questionTimeRemaining = maxTime;
+            const bar = document.getElementById('stu-q-timer-bar');
+            if (bar) bar.style.width = '100%';
+            questionTimerInterval = setInterval(() => {
+                questionTimeRemaining -= 0.2;
+                if (bar) bar.style.width = Math.max(0, (questionTimeRemaining / maxTime) * 100) + '%';
+                if (questionTimeRemaining <= 0) {
+                    clearInterval(questionTimerInterval);
+                    if (!isAnsweringLocked) submitStudentAnswer(-1);
+                }
+            }, 200);
+        }
+
+        function submitStudentAnswer(selectedIndex) {
+            if (isAnsweringLocked || !studentSession || activeGame?.status === 'ENDED') return;
+            isAnsweringLocked = true;
+            if (questionTimerInterval) clearInterval(questionTimerInterval);
+
+            const chosen = selectedIndex >= 0 ? currentQuestionOptions[selectedIndex] : null;
+            const isCorrect = chosen ? chosen.isCorrect : false;
+            const correctOpt = currentQuestionOptions.find(o => o.isCorrect);
+
+            let delta = 0;
+            if (isCorrect) {
+                playSound('correct');
+                let earned = activeGame.settings?.pointsPerCorrect || 100;
+                if (studentSession.doublePointsActive) {
+                    earned *= 2;
+                    studentSession.doublePointsActive = false;
+                    document.getElementById('stu-active-power-pill')?.classList.add('hidden');
+                }
+                delta = earned;
+                studentSession.score += earned;
+                studentSession.correctCount += 1;
+                studentSession.streak += 1;
+                studentSession.bestStreak = Math.max(studentSession.bestStreak, studentSession.streak);
+            } else {
+                playSound('wrong');
+                const pen = activeGame.settings?.wrongPenalty || 0;
+                delta = -pen;
+                studentSession.score = Math.max(0, studentSession.score - pen);
+                studentSession.wrongCount += 1;
+                studentSession.streak = 0;
+            }
+
+            studentSession.answerHistory = studentSession.answerHistory || [];
+            studentSession.answerHistory.push({
+                qNum: studentSession.questionNumber,
+                question: currentStudentQuestion.question,
+                studentAns: chosen ? chosen.text : 'Timeout',
+                correctAns: correctOpt ? correctOpt.text : '',
+                isCorrect
+            });
+
+            updateStudentHUD();
+            syncStudentProgress();
+
+            const targetStreak = activeGame.settings?.streakRequired || 3;
+            const unlocked = isCorrect && studentSession.streak > 0 && (studentSession.streak % targetStreak === 0);
+
+            const fb = document.getElementById('stu-feedback-overlay');
+            const titleEl = document.getElementById('stu-fb-title');
+            const ptsEl = document.getElementById('stu-fb-points');
+            const expEl = document.getElementById('stu-fb-explanation');
+            titleEl.textContent = isCorrect ? 'CORRECT!' : 'INCORRECT!';
+            titleEl.className = `text-3xl font-display font-bold ${isCorrect ? 'text-emerald-600' : 'text-rose-600'}`;
+            ptsEl.textContent = isCorrect ? `+${delta} Points` : (delta < 0 ? `${delta} Points` : `Answer: ${correctOpt?.text || ''}`);
+            expEl.textContent = currentStudentQuestion.explanation || `Correct Answer: ${correctOpt?.text || ''}`;
+
+            if (activeGame.settings?.showFeedback !== false) {
+                fb.classList.remove('hidden');
+                fb.classList.add('flex');
+            }
+            const delay = activeGame.settings?.showFeedback === false ? 150 : 1200;
+            setTimeout(() => {
+                fb.classList.add('hidden');
+                fb.classList.remove('flex');
+                if (unlocked) {
+                    if (activeGame.gameMode === 'HACKER') {
+                        studentSession.streak = 0;
+                        updateStudentHUD();
+                        openHackerPowerSelection();
+                    } else {
+                        openClassicPowerSelection();
+                    }
+                } else {
+                    loadNextStudentQuestion();
+                }
+            }, delay);
+        }
+
+        function updateStudentHUD() {
+            if (!studentSession) return;
+            const scoreEl = document.getElementById('stu-hud-score');
+            const streakEl = document.getElementById('stu-hud-streak');
+            const barEl = document.getElementById('stu-streak-bar');
+            if (scoreEl) scoreEl.textContent = studentSession.score;
+            if (streakEl) streakEl.textContent = studentSession.streak;
+            const target = activeGame?.settings?.streakRequired || 3;
+            const mod = studentSession.streak % target;
+            const pct = (studentSession.streak > 0 && mod === 0) ? 100 : Math.round((mod / target) * 100);
+            if (barEl) barEl.style.width = pct + '%';
+        }
+
+        function syncStudentProgress(powerLog = null, stealTargetId = null, stolenAmount = 0, deductTargetId = null, deductAmount = 0, hackLog = null, stealBlockedShield = false) {
+            if (!activeGame || !studentSession) return;
+            activeGame.players = activeGame.players || {};
+            activeGame.players[studentSession.id] = { ...studentSession };
+            if (powerLog) {
+                activeGame.powerLogs = activeGame.powerLogs || [];
+                activeGame.powerLogs.unshift(powerLog);
+            }
+            if (hackLog) {
+                activeGame.hackLogs = activeGame.hackLogs || [];
+                activeGame.hackLogs.unshift(hackLog);
+            }
+            if (stealTargetId && activeGame.players[stealTargetId]) {
+                activeGame.players[stealTargetId].score = Math.max(0, activeGame.players[stealTargetId].score - stolenAmount);
+                if (stealBlockedShield) activeGame.players[stealTargetId].shieldActive = false;
+            }
+            if (deductTargetId && activeGame.players[deductTargetId]) {
+                activeGame.players[deductTargetId].score = Math.max(0, activeGame.players[deductTargetId].score - deductAmount);
+            }
+            persistAndBroadcastGame();
+            const payload = {
+                type: 'STUDENT_SCORE_UPDATE',
+                roomId: activeGame.id,
+                player: activeGame.players[studentSession.id],
+                powerLog,
+                hackLog,
+                stealTargetId,
+                stolenAmount,
+                deductTargetId,
+                deductAmount,
+                stealBlockedShield
+            };
+            if (syncChannel) syncChannel.postMessage(payload);
+            if (studentHostConn && studentHostConn.open) studentHostConn.send(payload);
+        }
+
+        function finishStudentGame() {
+            if (questionTimerInterval) clearInterval(questionTimerInterval);
+            document.getElementById('student-play-screen')?.classList.add('hidden');
+            document.getElementById('stu-feedback-overlay')?.classList.add('hidden');
+            document.getElementById('stu-power-overlay')?.classList.add('hidden');
+            document.getElementById('hacker-student-overlay')?.classList.add('hidden');
+            document.getElementById('student-end-screen')?.classList.remove('hidden');
+
+            const all = Object.values(activeGame?.players || {}).sort((a, b) => b.score - a.score);
+            const rank = all.findIndex(p => p.id === studentSession?.id) + 1;
+            const total = (studentSession?.correctCount || 0) + (studentSession?.wrongCount || 0);
+            const acc = total > 0 ? Math.round((studentSession.correctCount / total) * 100) : 0;
+            document.getElementById('stu-end-name').textContent = studentSession?.name || 'Racer';
+            document.getElementById('stu-end-rank').textContent = rank > 0 ? `#${rank}` : '-';
+            document.getElementById('stu-end-score').textContent = studentSession?.score || 0;
+            document.getElementById('stu-end-acc').textContent = acc + '%';
+            document.getElementById('stu-end-leaderboard').innerHTML = all.slice(0, 5).map((p, i) => `
+                <div class="flex justify-between p-2.5 rounded-xl text-xs ${p.id === studentSession?.id ? 'bg-purple/10 border border-purple/30 font-bold' : 'bg-slate-50'}">
+                    <span>#${i + 1} ${escapeHTML(p.name)} (${p.questionCode})</span>
+                    <span class="font-bold text-electric">${p.score}</span>
+                </div>
+            `).join('');
+        }
+
+        // =====================================================================
+        // HACKER MODE FLOW (WAITING ROOM, PASSWORD, POWERS, HACK)
+        // =====================================================================
+        const HACKER_PW_BANK = [
+            't0@d-c4pt@1n', 'tree333333!', 'sPoNGeB0b453', 'X7#mQ9!vL2@p',
+            'Cyb3r_W0lf#9', 'N3on*Sh4rk77', 'Gh0st!B1t#42', 'Z3r0@D4y$909',
+            'P1x3l-K1ng#8', 'Qu4ntum!F0x$', 'V3ct0r_99@Sky', 'L4s3r#C4t!55',
+            'B1n4ry*0wl#3', 'M4tr1x!P@nda', 'R0gu3-B0t#66', 'D4rk*C0d3r!1'
+        ];
+
+        function showHackerOverlayPanel(panelId) {
+            const ov = document.getElementById('hacker-student-overlay');
+            ov.classList.remove('hidden');
+            ov.classList.add('flex');
+            ['hk-stu-waiting', 'hk-stu-password-select', 'hk-stu-power-select', 'hk-stu-hack-target', 'hk-stu-hack-guess', 'hk-stu-hack-result'].forEach(id => {
+                document.getElementById(id)?.classList.add('hidden');
+            });
+            document.getElementById(panelId)?.classList.remove('hidden');
+        }
+
+        function startHackerGameFromWaiting() {
+            if (!activeGame) return;
+            activeGame.status = 'LIVE';
+            activeGame.endTime = Date.now() + (activeGame.durationMinutes || 5) * 60 * 1000;
+            persistAndBroadcastGame();
+            updateLiveGameConsoleUI();
+            startTeacherCountdown();
+            playSound('start');
+            showToast('HACKER Game Started! Students are choosing passwords.', 'success');
+        }
+
+        function openHackerPasswordSelection() {
+            const used = new Set(Object.values(activeGame?.players || {}).map(p => p.hackerPassword).filter(Boolean));
+            const avail = shuffleArray(HACKER_PW_BANK.filter(pw => !used.has(pw)));
+            const choices = avail.slice(0, 4);
+            while (choices.length < 4) choices.push('Hk#' + Math.random().toString(36).slice(2, 10) + '!');
+            showHackerOverlayPanel('hk-stu-password-select');
+            document.getElementById('hk-stu-pw-options').innerHTML = choices.map(pw => `
+                <button type="button" onclick="confirmHackerPassword('${pw}')" class="hacker-btn p-4 rounded-2xl font-mono font-bold text-base break-all">${escapeHTML(pw)}</button>
+            `).join('');
+        }
+
+        function confirmHackerPassword(pw) {
+            studentSession.hackerPassword = pw;
+            syncStudentProgress(`${studentSession.name} joined the network.`);
+            document.getElementById('hacker-student-overlay').classList.add('hidden');
+            document.getElementById('hacker-student-overlay').classList.remove('flex');
+            document.getElementById('student-play-screen').classList.remove('hidden');
+            loadNextStudentQuestion();
+        }
+
+        let hackerMysteryDeck = [];
+        let hackerHasFlipped = false;
+
+        function openHackerPowerSelection() {
+            const cfg = activeGame?.settings?.hackerPowers || { hack: true, bonus: true, shield: true, doublePoints: true, freeze: true };
+            const cards = [];
+            if (cfg.hack) cards.push({ id: 'hack', name: 'HACK', icon: 'fa-user-secret', desc: 'Guess a rival password!' });
+            if (cfg.bonus) cards.push({ id: 'bonus', name: 'BONUS', icon: 'fa-coins', desc: '+150 points instantly!' });
+            if (cfg.shield) cards.push({ id: 'shield', name: 'SHIELD', icon: 'fa-shield-halved', desc: 'Block next HACK!' });
+            if (cfg.doublePoints) cards.push({ id: 'double', name: 'DOUBLE', icon: 'fa-angles-up', desc: '2X next correct answer!' });
+            if (cfg.freeze) cards.push({ id: 'freeze', name: 'FREEZE', icon: 'fa-snowflake', desc: '+10s bonus focus!' });
+            if (cards.length === 0) return loadNextStudentQuestion();
+
+            hackerMysteryDeck = shuffleArray(cards);
+            hackerHasFlipped = false;
+            showHackerOverlayPanel('hk-stu-power-select');
+            document.getElementById('hk-stu-power-cards').innerHTML = hackerMysteryDeck.map((c, idx) => `
+                <div id="hk-flip-${idx}" onclick="flipHackerPowerCard(${idx})" class="flip-card cursor-pointer select-none">
+                    <div class="flip-card-inner">
+                        <div class="flip-card-front hacker-panel rounded-2xl p-5 flex flex-col items-center justify-center gap-3 text-emerald-300 border-2 border-emerald-400">
+                            <span class="text-[10px] font-bold tracking-widest uppercase">MYSTERY #${idx + 1}</span>
+                            <div class="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-400 flex items-center justify-center text-2xl font-bold">?</div>
+                            <span class="text-xs font-bold">TAP TO FLIP</span>
+                        </div>
+                        <div class="flip-card-back hacker-panel rounded-2xl p-5 flex flex-col items-center justify-center gap-2 text-center border-2 border-emerald-300">
+                            <i class="fa-solid ${c.icon} text-3xl hacker-neon-text"></i>
+                            <div class="font-bold text-base">${c.name}</div>
+                            <div class="text-[11px] text-emerald-200/80">${c.desc}</div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function flipHackerPowerCard(idx) {
+            if (hackerHasFlipped) return;
+            hackerHasFlipped = true;
+            const c = hackerMysteryDeck[idx];
+            document.getElementById(`hk-flip-${idx}`)?.classList.add('is-flipped');
+            hackerMysteryDeck.forEach((_, i) => {
+                if (i !== idx) document.getElementById(`hk-flip-${i}`)?.classList.add('opacity-40', 'pointer-events-none');
+            });
+            playSound('power');
+            setTimeout(() => activateHackerPower(c.id), 750);
+        }
+
+        function activateHackerPower(powerId) {
+            studentSession.powersUsed = (studentSession.powersUsed || 0) + 1;
+            if (powerId === 'bonus') {
+                studentSession.score += 150;
+                updateStudentHUD();
+                syncStudentProgress(`${studentSession.name} used BONUS (+150 pts)`);
+                showHackerResult(true, 'BONUS!', '+150 points added to your score.');
+            } else if (powerId === 'shield') {
+                studentSession.shieldActive = true;
+                syncStudentProgress(`${studentSession.name} activated SHIELD.`);
+                showHackerResult(true, 'SHIELD ACTIVE!', 'Your next incoming HACK will be blocked.');
+            } else if (powerId === 'double') {
+                studentSession.doublePointsActive = true;
+                document.getElementById('stu-active-power-pill')?.classList.remove('hidden');
+                syncStudentProgress(`${studentSession.name} activated DOUBLE POINTS.`);
+                showHackerResult(true, 'DOUBLE POINTS!', 'Your next correct answer gives 2X points.');
+            } else if (powerId === 'freeze') {
+                syncStudentProgress(`${studentSession.name} used FREEZE.`);
+                showHackerResult(true, 'FREEZE!', 'System stabilized! Continue playing.');
+            } else if (powerId === 'hack') {
+                const targets = Object.values(activeGame?.players || {}).filter(p => p.id !== studentSession.id && p.hackerPassword);
+                if (targets.length === 0) {
+                    studentSession.score += 100;
+                    updateStudentHUD();
+                    syncStudentProgress(`${studentSession.name} got +100 pts (no hack targets)`);
+                    return showHackerResult(true, 'NO TARGETS', '+100 consolation points awarded.');
+                }
+                const pct = activeGame?.settings?.hackerStealPercent || 40;
+                document.getElementById('hk-stu-hack-pct-hint').textContent = `Steal ${pct}% of target's score if correct!`;
+                document.getElementById('hk-stu-target-list').innerHTML = targets.map(t => `
+                    <button type="button" onclick="openHackerGuess('${t.id}')" class="w-full hacker-btn p-3.5 rounded-xl flex justify-between items-center">
+                        <span class="font-bold">${escapeHTML(t.name)}</span>
+                        <span class="text-xs">${t.score} pts</span>
+                    </button>
+                `).join('');
+                showHackerOverlayPanel('hk-stu-hack-target');
+            }
+        }
+
+        function openHackerGuess(targetId) {
+            const target = activeGame?.players?.[targetId];
+            if (!target) return closeHackerStudentOverlayAndContinue();
+            const realPw = target.hackerPassword;
+            const allRealPws = new Set(Object.values(activeGame.players).map(p => p.hackerPassword).filter(Boolean));
+            const distractors = shuffleArray(HACKER_PW_BANK.filter(pw => !allRealPws.has(pw))).slice(0, 3);
+            while (distractors.length < 3) distractors.push('Dec0y#' + Math.random().toString(36).slice(2, 9));
+            const choices = shuffleArray([realPw, ...distractors]);
+            document.getElementById('hk-stu-guess-target-name').textContent = target.name;
+            document.getElementById('hk-stu-guess-options').innerHTML = choices.map(pw => `
+                <button type="button" onclick="resolveHackerGuess('${targetId}', '${pw}')" class="hacker-btn p-4 rounded-xl font-mono font-bold break-all">${escapeHTML(pw)}</button>
+            `).join('');
+            showHackerOverlayPanel('hk-stu-hack-guess');
+        }
+
+        function resolveHackerGuess(targetId, guessedPw) {
+            const target = activeGame?.players?.[targetId];
+            if (!target) return closeHackerStudentOverlayAndContinue();
+            if (target.shieldActive) {
+                syncStudentProgress(`${studentSession.name} HACK on ${target.name} was BLOCKED by SHIELD!`, targetId, 0, null, 0, { attacker: studentSession.name, target: target.name, result: 'Blocked (Shield)', points: 0 }, true);
+                return showHackerResult(false, 'BLOCKED!', `${target.name} had an active SHIELD!`);
+            }
+            if (guessedPw === target.hackerPassword) {
+                const pct = activeGame?.settings?.hackerStealPercent || 40;
+                const stolen = Math.min(target.score, Math.round(target.score * (pct / 100)));
+                studentSession.score += stolen;
+                updateStudentHUD();
+                syncStudentProgress(`${studentSession.name} HACKED ${target.name} (+${stolen} pts)!`, targetId, stolen, null, 0, { attacker: studentSession.name, target: target.name, result: 'Success', points: `+${stolen}` });
+                showHackerResult(true, 'HACK SUCCESSFUL!', `You stole ${stolen} points from ${target.name}!`);
+            } else {
+                syncStudentProgress(`${studentSession.name} failed to HACK ${target.name}.`, null, 0, null, 0, { attacker: studentSession.name, target: target.name, result: 'Failed', points: 0 });
+                showHackerResult(false, 'HACK FAILED!', 'Wrong password!');
+            }
+        }
+
+        function showHackerResult(ok, title, desc) {
+            const icon = document.getElementById('hk-stu-hack-res-icon');
+            icon.className = `w-16 h-16 rounded-2xl mx-auto flex items-center justify-center text-3xl ${ok ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-400' : 'bg-rose-500/20 text-rose-400 border border-rose-400'}`;
+            icon.innerHTML = `<i class="fa-solid ${ok ? 'fa-check' : 'fa-xmark'}"></i>`;
+            document.getElementById('hk-stu-hack-res-title').textContent = title;
+            document.getElementById('hk-stu-hack-res-desc').textContent = desc;
+            showHackerOverlayPanel('hk-stu-hack-result');
+        }
+
+        function closeHackerStudentOverlayAndContinue() {
+            const ov = document.getElementById('hacker-student-overlay');
+            ov.classList.add('hidden');
+            ov.classList.remove('flex');
+            document.getElementById('student-play-screen').classList.remove('hidden');
+            loadNextStudentQuestion();
+        }
         // CLASSIC VOCAB RACE MYSTERY FLIP POWER CARDS (DEDUCT applies to current player)
         let classicMysteryDeck = [];
         let classicHasFlipped = false;
