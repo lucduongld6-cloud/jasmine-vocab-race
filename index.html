@@ -1487,26 +1487,6 @@
             await loadAllDataFromDB(); refreshAllTeacherUI();
             if (notify) showToast('Sample sets loaded!', 'success');
         }
-        function downloadCSVTemplate() {
-            const blob = new Blob(['question,optionA,optionB,optionC,optionD,correctAnswer,questionCode,unit\n"Sample?",A,B,C,D,A,CS1,Unit 1'], { type: 'text/csv' });
-            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'template.csv'; a.click();
-        }
-        function handleCSVFileUpload(e) {
-            const f = e.target.files[0]; if (!f) return;
-            const r = new FileReader();
-            r.onload = (ev) => {
-                const lines = ev.target.result.split(/\r?\n/).filter(Boolean).slice(1);
-                pendingCSVRows = lines.map(l => { const c = l.split(','); return { question: c[0], optionA: c[1], optionB: c[2], optionC: c[3], optionD: c[4], correctAnswer: (c[5]||'A').trim().toUpperCase(), questionCode: (c[6]||'CS1').trim().toUpperCase(), unit: (c[7]||'Unit 1').trim() }; });
-                document.getElementById('csv-preview-panel').classList.remove('hidden');
-                document.getElementById('csv-validation-summary').textContent = `${pendingCSVRows.length} rows ready`;
-                document.getElementById('csv-preview-body').innerHTML = pendingCSVRows.map(x => `<tr><td class="p-2">${escapeHTML(x.questionCode)}</td><td class="p-2">${escapeHTML(x.question)}</td></tr>`).join('');
-            };
-            r.readAsText(f);
-        }
-        async function commitCSVImport() {
-            for (const x of pendingCSVRows) await dbPut('questions', { id: 'q-' + Date.now() + Math.random().toString(36).slice(2,6), ...x });
-            await loadAllDataFromDB(); refreshAllTeacherUI(); showToast('CSV imported!', 'success');
-        }
 
         // HELPERS
         function playSound(t) {
