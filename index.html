@@ -1274,6 +1274,90 @@
             openProjectorLeaderboard();
             showToast('Game Ended!', 'success');
         }
+
+        function confirmEndGame() {
+            openConfirmModal(
+                'End Game?',
+                'Are you sure you want to end this game now and display the Top 3 Champions?',
+                () => endActiveGame()
+            );
+        }
+
+        function openProjectorLeaderboard() {
+            renderLeaderboard();
+            const proj = document.getElementById('projector-overlay');
+            if (proj) {
+                document.getElementById('proj-game-title').textContent = activeGame?.title || 'JASMINE VOCAB RACE';
+                proj.classList.remove('hidden');
+                proj.classList.add('flex');
+            }
+        }
+
+        function copyShareUrl() {
+            const input = document.getElementById('live-share-url');
+            if (!input || !input.value) return;
+            input.select();
+            try {
+                document.execCommand('copy');
+                showToast('Join link copied to clipboard!', 'success');
+            } catch (e) {
+                showToast('Could not copy link.', 'error');
+            }
+        }
+
+        function startTeacherCountdown() {
+            if (teacherTimerInterval) clearInterval(teacherTimerInterval);
+            teacherTimerInterval = setInterval(() => {
+                if (!activeGame || activeGame.status !== 'LIVE') {
+                    clearInterval(teacherTimerInterval);
+                    return;
+                }
+                const remainingSec = Math.max(0, Math.ceil((activeGame.endTime - Date.now()) / 1000));
+                const formatted = formatTimeMMSS(remainingSec);
+                const tEl = document.getElementById('teacher-live-timer');
+                const pEl = document.getElementById('proj-timer');
+                if (tEl) tEl.textContent = formatted;
+                if (pEl) pEl.textContent = formatted;
+                if (remainingSec <= 0) {
+                    clearInterval(teacherTimerInterval);
+                    endActiveGame();
+                }
+            }, 500);
+        }
+
+        function toggleGameModeSettings() {
+            const mode = document.querySelector('input[name="cfg-game-mode"]:checked')?.value || 'CLASSIC';
+            const hkPanel = document.getElementById('hacker-settings-panel');
+            const classicCard = document.getElementById('mode-card-classic');
+            const hackerCard = document.getElementById('mode-card-hacker');
+            if (mode === 'HACKER') {
+                hkPanel?.classList.remove('hidden');
+                hackerCard.className = 'p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50 cursor-pointer flex items-start gap-3';
+                classicCard.className = 'p-4 rounded-2xl border-2 border-slate-200 bg-slate-50 cursor-pointer flex items-start gap-3';
+            } else {
+                hkPanel?.classList.add('hidden');
+                classicCard.className = 'p-4 rounded-2xl border-2 border-purple bg-purple/5 cursor-pointer flex items-start gap-3';
+                hackerCard.className = 'p-4 rounded-2xl border-2 border-slate-200 bg-slate-50 cursor-pointer flex items-start gap-3';
+            }
+        }
+
+        function renderResultsSection() {
+            const sel = document.getElementById('results-game-selector');
+            if (sel) {
+                const opts = ['<option value="CURRENT">Current / Latest Session</option>'];
+                gameHistory.slice().reverse().forEach(g => {
+                    opts.push(`<option value="${g.id}">${escapeHTML(g.title)} (${escapeHTML(g.id)})</option>`);
+                });
+                sel.innerHTML = opts.join('');
+            }
+            renderResultsTable();
+        }
+
+        function getSelectedResultsGame() {
+            const val = document.getElementById('results-game-selector')?.value || 'CURRENT';
+            if (val === 'CURRENT') return activeGame || gameHistory[gameHistory.length - 1] || null;
+            return gameHistory.find(g => g.id === val) || null;
+        }
         // CLASSIC VOCAB RACE MYSTERY FLIP POWER CARDS (DEDUCT applies to current player)
         let classicMysteryDeck = [];
         let classicHasFlipped = false;
