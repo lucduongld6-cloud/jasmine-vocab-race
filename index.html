@@ -1172,7 +1172,39 @@
             if (list.length > 1) { for (let i = 0; i < 10 && perm.map(x=>x.id).join(',') === lastHackerPowerOrderSig; i++) perm = shuffleArray([...list]); }
             lastHackerPowerOrderSig = perm.map(x=>x.id).join(',');
             showHackerStudentScreen('hk-stu-power-select');
-            document.getElementById('hk-stu-power-cards').innerHTML = perm.map(p => `<button type="button" onclick="activateHackerPower('${p.id}')" class="hacker-btn p-4 rounded-2xl flex flex-col items-center gap-2"><i class="fa-solid ${p.icon} text-2xl"></i><span class="font-bold text-sm">${p.name}</span><span class="text-[10px] opacity-80">${p.desc}</span></button>`).join('');
+            window.hkPowerDeck = perm;
+            window.hkPowerPicked = false;
+            document.getElementById('hk-stu-power-cards').innerHTML = perm.map((p, idx) => `
+                <div id="hk-flip-card-${idx}" onclick="flipHackerPowerCard(${idx})" class="flip-card cursor-pointer select-none" style="min-height: 150px;">
+                    <div class="flip-card-inner" style="min-height: 150px;">
+                        <div class="flip-card-front hacker-btn rounded-2xl p-4 flex flex-col items-center justify-center gap-2 border-2 border-emerald-400">
+                            <span class="text-[10px] font-bold uppercase tracking-widest opacity-80">MYSTERY #${idx + 1}</span>
+                            <i class="fa-solid fa-user-secret text-3xl hacker-neon-text"></i>
+                            <span class="text-xs font-bold">TAP TO FLIP</span>
+                        </div>
+                        <div class="flip-card-back hacker-panel rounded-2xl p-4 flex flex-col items-center justify-center gap-2 border-2 border-emerald-400">
+                            <i class="fa-solid ${p.icon} text-2xl hacker-neon-text"></i>
+                            <span class="font-bold text-sm text-emerald-200">${p.name}</span>
+                            <span class="text-[10px] text-emerald-100/80">${p.desc}</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+        function flipHackerPowerCard(idx) {
+            if (window.hkPowerPicked) return;
+            window.hkPowerPicked = true;
+            const chosen = window.hkPowerDeck[idx];
+            const el = document.getElementById(`hk-flip-card-${idx}`);
+            if (el) el.classList.add('is-flipped');
+            window.hkPowerDeck.forEach((_, i) => {
+                if (i !== idx) {
+                    const other = document.getElementById(`hk-flip-card-${i}`);
+                    if (other) other.classList.add('opacity-40', 'pointer-events-none');
+                }
+            });
+            playSound('power');
+            setTimeout(() => activateHackerPower(chosen.id), 750);
         }
         function activateHackerPower(id) {
             studentSession.powersUsed = (studentSession.powersUsed || 0) + 1;
